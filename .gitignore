@@ -1,0 +1,30 @@
+# dependencies
+node_modules/
+
+# secrets - never commit these
+
+info..txt
+
+# build output
+dist/
+
+# local test artifacts
+_*.html
+_*.js
+*.log
+# Markdown planning/working files: ignore all Markdown except the project README.
+*.md
+!README.md
+
+# Local credentials and environment overrides (keep .env.example shareable).
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Common generated output, coverage, and editor/OS files.
+build/
+coverage/
+.DS_Store
+Thumbs.db
+.idea/

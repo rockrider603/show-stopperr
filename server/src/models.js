@@ -1,0 +1,77 @@
+import mongoose from "mongoose";
+
+const { Schema, model } = mongoose;
+
+// One document per movie, show or book in the stored library
+const titleSchema = new Schema({
+  key: { type: String, required: true, unique: true },
+  tmdbId: Number,
+  mediaType: String,
+  title: String,
+  originalTitle: String,
+  overview: String,
+  image: String,
+  year: Number,
+  releaseDate: Date,
+  genres: [String],
+  sections: [String],
+  searchPrefixes: [String],
+  popularity: Number,
+  rating: Number,
+  keywords: [String],
+  keywordsFetchedAt: Date,
+  manualSections: [String],
+  syncedAt: Date
+}, { timestamps: true });
+
+titleSchema.index({ sections: 1, year: -1, releaseDate: -1, popularity: -1 });
+// MongoDB cannot index two parallel arrays in one compound index, so the
+// prefix index is separate from the sections index.
+titleSchema.index({ searchPrefixes: 1 });
+titleSchema.index({ manualSections: 1 });
+
+// Search and browse results, deleted automatically after 6 hours
+const cacheSchema = new Schema({
+  key: { type: String, required: true, unique: true },
+  payload: Schema.Types.Mixed,
+  createdAt: { type: Date, default: Date.now, expires: 60 * 60 * 6 }
+});
+
+// "My List"
+const savedSchema = new Schema({
+  clientId: { type: String, required: true },
+  itemKey: { type: String, required: true },
+  title: String,
+  image: String,
+  section: String
+}, { timestamps: true });
+savedSchema.index({ clientId: 1, itemKey: 1 }, { unique: true });
+
+// Accounts for the sign-in gate
+const userSchema = new Schema({
+  username: { type: String, unique: true, sparse: true, lowercase: true, trim: true },
+  name: String, // kept for accounts created before usernames existed
+  email: { type: String, required: true, unique: true, lowercase: true },
+  passwordHash: { type: String, required: true }
+}, { timestamps: true });
+
+// Compact MangaBaka catalogue imported from the official dump. The list
+// fields are enough for the year-sorted pages; details come from the API.
+const mangaBakaSchema = new Schema({
+  seriesId: { type: Number, required: true, unique: true },
+  type: String,
+  title: String,
+  year: Number,
+  startDate: String,
+  image: String,
+  genres: [String],
+  creators: [String],
+  rating: Number
+});
+mangaBakaSchema.index({ type: 1, year: -1, startDate: -1 });
+
+export const Title = model("Title", titleSchema);
+export const Cache = model("Cache", cacheSchema);
+export const Saved = model("Saved", savedSchema);
+export const User = model("User", userSchema);
+export const MangaBaka = model("MangaBaka", mangaBakaSchema);

@@ -2,7 +2,7 @@
 node_modules/
 
 # secrets - never commit these
-
+.env
 info..txt
 
 # build output

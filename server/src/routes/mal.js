@@ -36,11 +36,11 @@ async function cachedJson(url, headers, refresh = false) {
   return payload;
 }
 
-const mal = (path, params = {}, refresh = false) => cachedJson(
+export const mal = (path, params = {}, refresh = false) => cachedJson(
   `https://api.myanimelist.net/v2${path}?${new URLSearchParams({ fields: FIELDS, ...params })}`,
   { "X-MAL-CLIENT-ID": clientId() }, refresh);
 
-function toItem(m) {
+export function toItem(m) {
   return {
     key: `book:mal-${m.id}`,
     mediaType: "book",
@@ -59,7 +59,7 @@ function toItem(m) {
   };
 }
 
-const safe = (m) => m.nsfw !== "black" && !m.genres?.some((g) => g.name === "Hentai");
+export const safe = (m) => m.nsfw !== "black" && !m.genres?.some((g) => g.name === "Hentai");
 
 // The client's genre picker for MAL categories.
 router.get("/genres", (req, res, next) => {

@@ -22,6 +22,11 @@ export const SECTIONS = {
       !(i.genreIds || []).some((g) => [16, 10764, 10767].includes(g)),
     discover: { with_origin_country: "KR", with_genres: "18" } // 18 = Drama
   },
+  japanese: {
+    types: ["movie", "tv"],
+    match: (i) => from(i, ["ja"], ["JP"]),
+    discover: { with_origin_country: "JP" }
+  },
   bl: {
     types: ["movie", "tv"],
     match: () => true, // checked by keyword instead
@@ -33,6 +38,7 @@ export const SECTION_LABEL = {
   thai: "Thai",
   chinese: "Chinese",
   kdrama: "K-Drama",
+  japanese: "Japanese",
   bl: "BL",
   books: "Books"
 };

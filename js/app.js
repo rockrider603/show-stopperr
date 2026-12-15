@@ -21,7 +21,7 @@
      ------------------------------------------------------- */
   const AUTH_STORE = "afterglow.auth.v1";
   const AUTH_SEEN = "afterglow.auth.lastSeen";
-  const AUTH_IDLE_MS = 2 * 60 * 60 * 1000; // ask again after two hours without use
+  const AUTH_IDLE_MS = 7 * 24 * 60 * 60 * 1000; // ask again after a week without use
   const bootAuth = (() => {
     try { return JSON.parse(localStorage.getItem(AUTH_STORE) || "null"); } catch (err) { return null; }
   })();
@@ -35,10 +35,10 @@
   if (bootExpired) {
     try { localStorage.removeItem(AUTH_STORE); } catch (err) { /* storage may be blocked */ }
   }
-  let currentUser = !bootExpired && bootAuth && bootAuth.user ? bootAuth.user : null;
+  let currentUser = !bootExpired && bootAuth && bootAuth.user && bootAuth.user.id ? bootAuth.user : null;
   let authToken = !bootExpired && bootAuth && bootAuth.token ? bootAuth.token : "";
 
-  // Keep the session alive while the site is used; ask for sign-in after two idle hours.
+  // Keep the session alive while the site is used; ask for sign-in after a week idle.
   function expireSession() {
     try { localStorage.removeItem(AUTH_STORE); } catch (err) { /* storage may be blocked */ }
     location.hash = "#/";
@@ -65,7 +65,7 @@
       if (Date.now() - lastActiveAt > AUTH_IDLE_MS) expireSession();
     }, 60000);
   }
-  const accountSuffix = currentUser ? `.${currentUser.id}` : "";
+  const accountSuffix = currentUser && currentUser.id ? `.${currentUser.id}` : "";
   const LS = {
     library: `afterglow.library.v1${accountSuffix}`,
     memories: `afterglow.memories.v1${accountSuffix}`,
@@ -86,6 +86,7 @@
 
   // First sign-in on this browser inherits the guest shelf.
   function adoptGuestData(userId) {
+    if (!userId) return;
     [
       ["afterglow.library.v1", `afterglow.library.v1.${userId}`],
       ["afterglow.memories.v1", `afterglow.memories.v1.${userId}`],
@@ -176,24 +177,22 @@
   };
   const countryFlag = (country) => COUNTRY_FLAGS[country] || "";
 
+  // Flower drawing used by empty states, ratings and fallback covers.
+  function flowerSVG({ size = 24, stroke = "currentColor", fill = "none", petals = "" } = {}) {
+    return `<svg class="flower" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" fill="${fill}" stroke="${stroke}" stroke-width="1.6" stroke-linejoin="round"><circle cx="12" cy="6.6" r="3.1"/><circle cx="17.3" cy="10.4" r="3.1"/><circle cx="15.2" cy="16.8" r="3.1"/><circle cx="8.8" cy="16.8" r="3.1"/><circle cx="6.7" cy="10.4" r="3.1"/>${petals}<circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"/></svg>`;
+  }
+
   // Branded placeholder shown wherever a live source has no artwork.
   const DEFAULT_IMAGE = (() => {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 450">
-      <defs>
-        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stop-color="#262633"/><stop offset="1" stop-color="#171820"/>
-        </linearGradient>
-        <radialGradient id="glow" cx="0.5" cy="0.38" r="0.5">
-          <stop offset="0" stop-color="#C49A78" stop-opacity="0.32"/>
-          <stop offset="1" stop-color="#C49A78" stop-opacity="0"/>
-        </radialGradient>
-      </defs>
-      <rect width="300" height="450" fill="url(#bg)"/>
-      <rect width="300" height="450" fill="url(#glow)"/>
-      <circle cx="150" cy="172" r="70" fill="none" stroke="#C49A78" stroke-opacity="0.5"/>
-      <circle cx="150" cy="172" r="42" fill="#C49A78" fill-opacity="0.16"/>
-      <text x="150" y="298" text-anchor="middle" font-family="Georgia, serif" font-size="30" fill="#E9DED2">show stopper.</text>
-      <text x="150" y="330" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="10" letter-spacing="3" fill="#8C887F">IMAGE COMING SOON</text>
+      <rect width="300" height="450" fill="#D3E3BC"/>
+      <g fill="none" stroke="#2E4A36" stroke-width="2.4" opacity="0.85">
+        <circle cx="150" cy="128" r="24"/><circle cx="186" cy="155" r="24"/><circle cx="172" cy="198" r="24"/>
+        <circle cx="128" cy="198" r="24"/><circle cx="114" cy="155" r="24"/>
+      </g>
+      <circle cx="150" cy="166" r="11" fill="#4F6B45"/>
+      <text x="150" y="292" text-anchor="middle" font-family="Young Serif, Georgia, serif" font-size="28" fill="#2E4A36">show stopper</text>
+      <text x="150" y="322" text-anchor="middle" font-family="Nunito, sans-serif" font-size="11" letter-spacing="2" fill="#4F6B45">A STORY IS ON ITS WAY</text>
     </svg>`;
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   })();
@@ -201,23 +200,17 @@
   // Genre-aware placeholder for live cards that have no poster.
   function genreDefaultImage(genres) {
     const genre = (Array.isArray(genres) ? genres[0] : genres) || "Story";
-    const [a, , c] = GENRE_PALETTES[hash(genre) % GENRE_PALETTES.length];
+    const tile = GENRE_PALETTES[hash(genre) % GENRE_PALETTES.length];
     const label = String(genre).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" }[ch]));
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 450">
-      <defs>
-        <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="#171820"/>
-        </linearGradient>
-        <radialGradient id="r" cx="0.72" cy="0.2" r="0.62">
-          <stop offset="0" stop-color="${c}" stop-opacity="0.55"/><stop offset="1" stop-color="${c}" stop-opacity="0"/>
-        </radialGradient>
-      </defs>
-      <rect width="300" height="450" fill="url(#g)"/>
-      <rect width="300" height="450" fill="url(#r)"/>
-      <circle cx="208" cy="96" r="62" fill="none" stroke="${c}" stroke-opacity="0.45"/>
-      <circle cx="208" cy="96" r="34" fill="${c}" fill-opacity="0.16"/>
-      <text x="28" y="330" font-family="Georgia, serif" font-size="38" fill="#E9DED2">${label}</text>
-      <text x="28" y="368" font-family="Helvetica, Arial, sans-serif" font-size="10" letter-spacing="3" fill="#E9DED2" fill-opacity="0.6">SHOW STOPPER</text>
+      <rect width="300" height="450" fill="${tile}"/>
+      <g fill="none" stroke="#2E4A36" stroke-width="2.4" opacity="0.8">
+        <circle cx="150" cy="118" r="21"/><circle cx="182" cy="142" r="21"/><circle cx="170" cy="180" r="21"/>
+        <circle cx="130" cy="180" r="21"/><circle cx="118" cy="142" r="21"/>
+      </g>
+      <circle cx="150" cy="151" r="10" fill="#4F6B45"/>
+      <text x="150" y="292" text-anchor="middle" font-family="Young Serif, Georgia, serif" font-size="34" fill="#2E4A36">${label}</text>
+      <text x="150" y="320" text-anchor="middle" font-family="Nunito, sans-serif" font-size="10" letter-spacing="2" fill="#4F6B45">SHOW STOPPER</text>
     </svg>`;
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   }
@@ -298,7 +291,7 @@
     el.textContent = message;
     el.classList.add("is-visible");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove("is-visible"), 2600);
+    toastTimer = setTimeout(() => el.classList.remove("is-visible"), 2500);
   }
 
   // Designed confirmation dialog (replaces the browser's native confirm).
@@ -306,13 +299,13 @@
     const root = document.getElementById("modal-root");
     if (!root) return Promise.resolve(window.confirm(message || title));
     root.innerHTML = `<div class="confirm-overlay" data-confirm-overlay>
-      <div class="confirm-panel" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-msg">
-        <p class="eyebrow">Please confirm</p>
+      <div class="sheet confirm-panel" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-msg">
+        <div class="sheet-handle" aria-hidden="true"></div>
         <h2 class="confirm-title" id="confirm-title">${esc(title)}</h2>
         ${message ? `<p class="confirm-message" id="confirm-msg">${esc(message)}</p>` : ""}
         <div class="confirm-actions">
-          <button class="btn btn-ghost btn-sm" type="button" data-confirm-cancel>Cancel</button>
-          <button class="btn btn-danger btn-sm" type="button" data-confirm-ok>${esc(confirmLabel)}</button>
+          <button class="btn btn-danger" type="button" data-confirm-ok>${esc(confirmLabel)}</button>
+          <button class="btn btn-ghost" type="button" data-confirm-cancel>Cancel</button>
         </div>
       </div>
     </div>`;
@@ -338,39 +331,52 @@
     });
   }
 
+  // Bottom sheets: one shared place for menus, forms and confirmations.
+  function openSheet(html) {
+    const root = document.getElementById("modal-root");
+    if (!root) return;
+    root.innerHTML = `<div class="sheet-overlay" data-sheet-overlay><div class="sheet" role="dialog" aria-modal="true">${html}</div></div>`;
+    document.body.style.overflow = "hidden";
+  }
+  function closeSheet() {
+    const root = document.getElementById("modal-root");
+    if (root) root.innerHTML = "";
+    document.body.style.overflow = "";
+  }
+
   /* -------------------------------------------------------
      Cover art - procedural, clearly illustrative
      ------------------------------------------------------- */
   const COVER_PALETTES = {
     korean: [
-      ["#241E2B", "#4E3445", "#C49A78", "#E9DED2"],
-      ["#1D2430", "#34445A", "#A8B9D0", "#E9DED2"],
-      ["#271F1D", "#4F3830", "#C9879C", "#E7B9A6"]
+      ["#F6CED8", "#F9F1DF", "#96405A"],
+      ["#C6DEEF", "#F9F1DF", "#2E4A36"],
+      ["#FAEDAA", "#F9F1DF", "#4F6B45"]
     ],
     chinese: [
-      ["#241D1A", "#4A3230", "#B99A60", "#E9DED2"],
-      ["#1D2420", "#33443D", "#526C65", "#D8C7A7"],
-      ["#241A1D", "#43282D", "#762F39", "#E9DED2"]
+      ["#D3E3BC", "#F9F1DF", "#2E4A36"],
+      ["#FAEDAA", "#F9F1DF", "#4F6B45"],
+      ["#F6CED8", "#F9F1DF", "#96405A"]
     ],
     japanese: [
-      ["#1B2230", "#31435E", "#A8B9D0", "#E9DED2"],
-      ["#221D2A", "#3F3250", "#B8A9C9", "#E9DED2"],
-      ["#1D2427", "#33443F", "#A9B7AD", "#E9DED2"]
+      ["#C6DEEF", "#F9F1DF", "#2E4A36"],
+      ["#F6CED8", "#F9F1DF", "#4F6B45"],
+      ["#D3E3BC", "#F9F1DF", "#2E4A36"]
     ],
     thai: [
-      ["#271F1C", "#4F352C", "#E7B9A6", "#E9DED2"],
-      ["#1D2422", "#35453D", "#A9B7AD", "#E9DED2"],
-      ["#272019", "#4C3A25", "#B99A60", "#E9DED2"]
+      ["#FAEDAA", "#F9F1DF", "#4F6B45"],
+      ["#D3E3BC", "#F9F1DF", "#2E4A36"],
+      ["#C6DEEF", "#F9F1DF", "#2E4A36"]
     ],
     bl: [
-      ["#251C23", "#4E2F3E", "#C9879C", "#E9DED2"],
-      ["#211C29", "#3E314F", "#B8A9C9", "#E9DED2"],
-      ["#261F1C", "#4F3630", "#E7B9A6", "#E9DED2"]
+      ["#F6CED8", "#F9F1DF", "#96405A"],
+      ["#C6DEEF", "#F9F1DF", "#2E4A36"],
+      ["#D3E3BC", "#F9F1DF", "#4F6B45"]
     ],
     books: [
-      ["#211D16", "#443A29", "#B99A60", "#E9DED2"],
-      ["#1B2220", "#2F423B", "#526C65", "#D8C7A7"],
-      ["#231E20", "#432E33", "#762F39", "#E9DED2"]
+      ["#FAEDAA", "#F9F1DF", "#4F6B45"],
+      ["#D3E3BC", "#F9F1DF", "#2E4A36"],
+      ["#F6CED8", "#F9F1DF", "#96405A"]
     ]
   };
 
@@ -386,93 +392,42 @@
     return { key, pal };
   }
 
-  let artSeq = 0;
   function coverArtSVG(item) {
     const { key, pal } = coverTheme(item);
-    const accent = pal[2];
-    const light = pal[3];
+    const ink = pal[2];
     const rand = rng(hash(item.id));
-    const uid = `ag-${item.id}-${artSeq += 1}`;
-
-    const stars = Array.from({ length: 16 }, () => {
-      const x = (rand() * 300).toFixed(1);
-      const y = (rand() * 265).toFixed(1);
-      const r = (0.5 + rand() * 1.3).toFixed(2);
-      const o = (0.12 + rand() * 0.38).toFixed(2);
-      return `<circle cx="${x}" cy="${y}" r="${r}" fill="${light}" opacity="${o}"/>`;
-    }).join("");
-
+    const r = (min, max) => (min + rand() * (max - min)).toFixed(0);
     let motif = "";
-
     if (key === "korean") {
-      const cx = (80 + rand() * 150).toFixed(0);
-      const cy = (88 + rand() * 92).toFixed(0);
-      const rad = (34 + rand() * 28).toFixed(0);
-      motif = `
-        <circle cx="${cx}" cy="${cy}" r="${rad}" fill="${accent}" opacity=".26"/>
-        <circle cx="${cx}" cy="${cy}" r="${rad}" fill="none" stroke="${light}" stroke-opacity=".16"/>
-        <path d="M0 352 Q 70 306 150 342 T 300 322 L300 450 L0 450 Z" fill="${accent}" opacity=".16"/>
-        <path d="M0 384 Q 90 354 180 378 T 300 366 L300 450 L0 450 Z" fill="${light}" opacity=".06"/>`;
+      motif = `<circle cx="${r(90, 200)}" cy="${r(90, 160)}" r="${r(36, 62)}" />
+        <path d="M40 400 Q 150 ${r(300, 350)} 260 400" />
+        <path d="M40 425 Q 150 ${r(340, 380)} 260 425" />`;
     } else if (key === "japanese") {
-      const cx = (62 + rand() * 170).toFixed(0);
-      const cy = (86 + rand() * 74).toFixed(0);
-      const rad = (38 + rand() * 30).toFixed(0);
-      const waves = Array.from({ length: 7 }, (_, i) => {
-        const y = 248 + i * 18;
-        return `<path d="M-10 ${y} Q 40 ${y - 14} 90 ${y} T 190 ${y} T 290 ${y}" fill="none" stroke="${light}" stroke-opacity="${(0.17 - i * 0.013).toFixed(3)}" stroke-width="1"/>`;
-      }).join("");
-      const petals = Array.from({ length: 9 }, () => {
-        const x = (rand() * 300).toFixed(0);
-        const y = (rand() * 260).toFixed(0);
-        const rot = (rand() * 180).toFixed(0);
-        const o = (0.18 + rand() * 0.3).toFixed(2);
-        return `<ellipse cx="${x}" cy="${y}" rx="3.4" ry="1.5" fill="${accent}" opacity="${o}" transform="rotate(${rot} ${x} ${y})"/>`;
-      }).join("");
-      motif = `
-        <circle cx="${cx}" cy="${cy}" r="${rad}" fill="${accent}" opacity=".22"/>
-        <circle cx="${cx}" cy="${cy}" r="${rad}" fill="none" stroke="${light}" stroke-opacity=".18"/>
-        ${waves}${petals}`;
+      motif = `<circle cx="${r(80, 210)}" cy="${r(80, 140)}" r="${r(40, 66)}" />
+        ${Array.from({ length: 4 }, (_, i) => `<path d="M-10 ${260 + i * 24} Q 60 ${240 + i * 24} 130 ${260 + i * 24} T 270 ${260 + i * 24} T 410 ${260 + i * 24}" />`).join("")}`;
     } else if (key === "thai") {
-      const petals = [56, 84, 112, 140].map((rx, i) => `
-        <ellipse cx="150" cy="296" rx="${rx}" ry="${(rx * 0.42).toFixed(0)}" fill="none"
-          stroke="${i % 2 ? light : accent}" stroke-opacity="${(0.28 - i * 0.05).toFixed(2)}"
-          transform="rotate(${i % 2 ? -8 : 5} 150 296)"/>`).join("");
-      motif = `
-        <circle cx="150" cy="${(112 + rand() * 20).toFixed(0)}" r="${(38 + rand() * 16).toFixed(0)}" fill="${accent}" opacity=".2"/>
-        ${petals}
-        <path d="M0 392 Q 150 352 300 392 L300 450 L0 450 Z" fill="${accent}" opacity=".12"/>`;
+      motif = `${[60, 92, 124].map((rx, i) => `<ellipse cx="150" cy="300" rx="${rx}" ry="${rx * 0.4}" transform="rotate(${i % 2 ? -6 : 4} 150 300)" />`).join("")}
+        <circle cx="150" cy="${r(100, 130)}" r="${r(30, 44)}" />`;
     } else if (key === "bl") {
-      const gap = (20 + rand() * 22).toFixed(0);
-      motif = `
-        <circle cx="${150 - gap}" cy="204" r="64" fill="${accent}" opacity=".15"/>
-        <circle cx="${150 - gap}" cy="204" r="64" fill="none" stroke="${light}" stroke-opacity=".2"/>
-        <circle cx="${Number(150) + Number(gap)}" cy="222" r="64" fill="${light}" opacity=".05"/>
-        <circle cx="${Number(150) + Number(gap)}" cy="222" r="64" fill="none" stroke="${accent}" stroke-opacity=".38"/>
-        <path d="M0 374 Q 80 342 160 368 T 300 352 L300 450 L0 450 Z" fill="${accent}" opacity=".1"/>`;
+      const gap = r(18, 30);
+      motif = `<circle cx="${150 - gap}" cy="200" r="58" />
+        <circle cx="${Number(150) + Number(gap)}" cy="220" r="58" />`;
+    } else if (key === "chinese") {
+      motif = `<path d="M150 96 v22" />
+        <path d="M118 130 h64 l-10 96 a22 22 0 0 1 -44 0 Z" />
+        <path d="M132 170 h36 M128 200 h44" />
+        <path d="M150 258 v18" />`;
     } else {
-      const x = (62 + rand() * 38).toFixed(0);
-      const w = (114 + rand() * 42).toFixed(0);
-      const lines = Array.from({ length: 8 }, (_, i) =>
-        `<line x1="${Number(x) + 16}" y1="${168 + i * 13}" x2="${Number(x) + Number(w) - 16}" y2="${168 + i * 13}" stroke="${light}" stroke-opacity=".11"/>`).join("");
-      motif = `
-        <path d="M ${x} 332 L ${x} 172 Q ${x} 118 ${Number(x) + Number(w) / 2} 118 Q ${Number(x) + Number(w)} 118 ${Number(x) + Number(w)} 172 L ${Number(x) + Number(w)} 332 Z"
-          fill="none" stroke="${light}" stroke-opacity=".2"/>
-        <circle cx="${Number(x) + Number(w) / 2}" cy="198" r="${(28 + rand() * 10).toFixed(0)}" fill="${accent}" opacity=".2"/>
-        ${lines}
-        <path d="M0 392 Q 150 362 300 392 L300 450 L0 450 Z" fill="${accent}" opacity=".1"/>`;
+      motif = `<path d="M76 320 V150 Q 76 112 150 112 Q 224 112 224 150 V320 Z" />
+        ${Array.from({ length: 6 }, (_, i) => `<line x1="100" y1="${170 + i * 22}" x2="200" y2="${170 + i * 22}" />`).join("")}`;
     }
-
     return `<svg viewBox="0 0 300 450" preserveAspectRatio="xMidYMid slice" role="presentation" focusable="false" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <defs>
-        <linearGradient id="${uid}" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stop-color="${pal[0]}"/>
-          <stop offset="1" stop-color="${pal[1]}"/>
-        </linearGradient>
-      </defs>
-      <rect width="300" height="450" fill="url(#${uid})"/>
-      ${stars}
-      ${motif}
-      <rect x="10" y="10" width="280" height="430" fill="none" stroke="${light}" stroke-opacity=".1"/>
+      <rect width="300" height="450" fill="${pal[0]}"/>
+      <g fill="none" stroke="${ink}" stroke-width="2" stroke-linecap="round" opacity="0.5">${motif}</g>
+      <g fill="none" stroke="${ink}" stroke-width="2" opacity="0.4">
+        <circle cx="262" cy="374" r="9"/><circle cx="273" cy="382" r="9"/><circle cx="269" cy="395" r="9"/><circle cx="255" cy="395" r="9"/><circle cx="251" cy="382" r="9"/>
+      </g>
+      <circle cx="262" cy="386" r="4" fill="${ink}" opacity="0.4"/>
     </svg>`;
   }
 
@@ -494,9 +449,11 @@
     const mark = status
       ? `<span class="cover-mark ${status === "Complete" ? "cover-mark--done" : "cover-mark--ongoing"}">${esc(status)}</span>`
       : `<span class="cover-mark">${esc(countryShort(item.country))}</span>`;
+    const onShelf = library[item.id] && ["plan", "watching", "completed", "on-hold"].includes(library[item.id].status);
     const classes = ["cover", photo ? "cover--photo" : "", opts.small ? "cover--sm" : "", opts.xs ? "cover--xs" : "", opts.large ? "cover--lg" : ""].filter(Boolean).join(" ");
-    return `<div class="${classes}" style="--c1:${theme.pal[0]};--c2:${theme.pal[1]};--ca:${theme.pal[2]};--cb:${theme.pal[3]}">
+    return `<div class="${classes}" style="--c1:${theme.pal[0]};--ca:${theme.pal[2]}">
       ${photo ? `<img class="cover-img" src="${esc(photo)}" alt="" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${DEFAULT_IMAGE}'">` : `<div class="cover-art">${coverArtSVG(item)}</div>`}
+      ${onShelf ? `<span class="cover-ribbon" aria-hidden="true"></span>` : ""}
       <div class="cover-top">
         <span class="cover-type">${esc(typeText)}${item.bl ? " · BL" : ""}</span>
         ${mark}
@@ -513,7 +470,7 @@
     const photo = img.poster || img.cover;
     if (photo) return `<span class="mini-art mini-art--photo"><img src="${esc(photo)}" alt="" loading="lazy"></span>`;
     const theme = coverTheme(item);
-    return `<span class="mini-art" style="--m1:${theme.pal[1]};--m2:${theme.pal[0]}">${esc(initials(item.title))}</span>`;
+    return `<span class="mini-art" style="--m1:${theme.pal[0]};--m2:${theme.pal[1]}">${esc(initials(item.title))}</span>`;
   }
 
   /* -------------------------------------------------------
@@ -538,7 +495,6 @@
     return `<a class="title-card" href="#/title/${item.id}">
       ${coverHTML(item)}
       <div class="title-card-body">
-        <p class="title-card-kicker">${esc([typeLabel(item), item.language].filter(Boolean).join(" · "))}</p>
         <h3 class="title-card-title">${esc(item.title)}</h3>
         <p class="title-card-meta">${esc(cardMeta(item))}</p>
         <p class="title-card-where">${esc(whereSummary(item))}</p>
@@ -547,19 +503,18 @@
     </a>`;
   }
 
-  function railSection({ id, eyebrow, title, sub, items, link, linkLabel }) {
+  function railSection({ id, title, sub, items, link, linkLabel }) {
     return `<section class="section" aria-labelledby="${id}-title">
       <div class="container">
         <div class="section-head">
           <div class="section-head-copy">
-            <p class="eyebrow">${esc(eyebrow)}</p>
             <h2 class="section-title" id="${id}-title">${esc(title)}</h2>
             ${sub ? `<p class="section-sub">${esc(sub)}</p>` : ""}
           </div>
           <div class="rail-controls">
-            ${link ? `<a class="section-link" href="${link}">${esc(linkLabel || "View all")} →</a>` : ""}
-            <button class="rail-btn" type="button" data-action="rail" data-target="${id}" data-dir="-1" aria-label="Scroll ${esc(title)} left">←</button>
-            <button class="rail-btn" type="button" data-action="rail" data-target="${id}" data-dir="1" aria-label="Scroll ${esc(title)} right">→</button>
+            ${link ? `<a class="section-link" href="${link}">${esc(linkLabel || "View all")}${chevron()}</a>` : ""}
+            <button class="rail-btn" type="button" data-action="rail" data-target="${id}" data-dir="-1" aria-label="Scroll ${esc(title)} left"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6-6 6 6 6"/></svg></button>
+            <button class="rail-btn" type="button" data-action="rail" data-target="${id}" data-dir="1" aria-label="Scroll ${esc(title)} right"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m10 6 6 6-6 6"/></svg></button>
           </div>
         </div>
         <div class="rail-wrap">
@@ -571,9 +526,12 @@
     </section>`;
   }
 
+  const tick = (size = 14) => `<svg class="tick" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg>`;
+  const chevron = (size = 16) => `<svg class="chev" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>`;
+
   function moodCard(m, opts = {}) {
-    const inner = `<span class="mood-label">${esc(m.label)}</span><span class="mood-blurb">${esc(m.blurb)}</span>`;
-    const style = `--mood-accent:${m.accent}`;
+    const inner = `<span class="mood-label">${esc(m.label)}</span><span class="mood-blurb">${esc(m.blurb)}</span><span class="mood-tick" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span>`;
+    const style = `--mood-tile:${m.accent}`;
     if (opts.link) {
       return `<a class="mood-card ${opts.active ? "is-active" : ""}" href="${opts.link}" style="${style}">${inner}</a>`;
     }
@@ -582,14 +540,14 @@
 
   function collectionCard(c) {
     return `<a class="collection-card" href="#/collection/${c.id}" style="--col-accent:${c.accent}">
+      <span class="washi" aria-hidden="true"></span>
       <div class="collection-card-top">
-        <p class="collection-eyebrow">${esc(c.eyebrow)}</p>
         <h3 class="collection-title">${esc(c.title)}</h3>
         <p class="collection-desc">${esc(c.description)}</p>
       </div>
       <div class="collection-card-bottom">
         <span>${c.titleIds.length} stories</span>
-        <span class="collection-arrow">→</span>
+        <span class="collection-arrow" aria-hidden="true">${chevron(14)}</span>
       </div>
     </a>`;
   }
@@ -602,7 +560,7 @@
       eyebrow: "UNIVERSE · K-DRAMA",
       pageTitle: "Stories that make ordinary moments unforgettable.",
       pageDesc: "Contemporary romance, character dramas, thrillers and films from South Korea. Dusty rose, muted blue and sage appear in selected collections.",
-      accent: "#C49A78",
+      accent: "#F6CED8",
       match: (t) => t.type !== "book" && t.country === "South Korea",
       filterParam: "universe=kdrama"
     },
@@ -613,7 +571,7 @@
       eyebrow: "UNIVERSE · C-DRAMA",
       pageTitle: "Where love survives a thousand lifetimes.",
       pageDesc: "Historical romance, xianxia, wuxia, palace drama and modern Chinese romance. Imperial wine, antique gold and jade are used as selective accents.",
-      accent: "#B99A60",
+      accent: "#D3E3BC",
       match: (t) => t.type !== "book" && t.country === "China",
       filterParam: "universe=cdrama"
     },
@@ -624,7 +582,7 @@
       eyebrow: "UNIVERSE · BOYS LOVE",
       pageTitle: "Stories of love, connection and everything left unsaid.",
       pageDesc: "Boys' Love series, films and novels from Thailand, Korea, Japan, Taiwan, China and beyond - warm, intimate and treated with care. On-screen pairings are kept clearly separate from private lives.",
-      accent: "#C9879C",
+      accent: "#C6DEEF",
       match: (t) => t.bl,
       filterParam: "universe=bl"
     },
@@ -635,7 +593,7 @@
       eyebrow: "UNIVERSE · THAI",
       pageTitle: "Sunlight, sea and stubborn hearts.",
       pageDesc: "Thai series and films - romance, campus chaos, BL and GL - with warm amber accents over the shared midnight foundation.",
-      accent: "#D5A36A",
+      accent: "#FAEDAA",
       match: (t) => t.type !== "book" && t.country === "Thailand",
       filterParam: "universe=thai"
     },
@@ -646,7 +604,7 @@
       eyebrow: "UNIVERSE · JAPANESE",
       pageTitle: "Quiet frames, loud feelings.",
       pageDesc: "Japanese series and films - romance, slice of life, survival and everything in between.",
-      accent: "#A8B9D0",
+      accent: "#C6DEEF",
       match: (t) => t.type !== "book" && t.country === "Japan",
       filterParam: "universe=japanese"
     }
@@ -659,10 +617,9 @@
     const u = UNIVERSES[key];
     const count = TITLES.filter(u.match).length;
     return `<a class="universe-card" href="#/universe/${key}" style="--uni-accent:${u.accent}">
-      <p class="universe-kicker">${esc(u.kicker)}</p>
       <h3 class="universe-title">${esc(u.cardTitle)}</h3>
       <p class="universe-desc">${esc(u.cardDesc)}</p>
-      <span class="universe-count">${count} stories · Explore</span>
+      <span class="universe-count">${count} stories${chevron(14)}</span>
     </a>`;
   }
 
@@ -719,7 +676,6 @@
       <div class="container">
         <div class="section-head">
           <div class="section-head-copy">
-            <p class="eyebrow">${esc(opts.eyebrow || "On-screen chemistry")}</p>
             <h2 class="section-title" id="${opts.id || "pairings"}-title">${esc(opts.title || "Couples you will never forget.")}</h2>
             <p class="section-sub">Pairings are fictional characters played by real performers. Nothing here implies a real-life relationship.</p>
           </div>
@@ -828,7 +784,7 @@
   }
 
   function starsRow(rating) {
-    return "★".repeat(rating) + "☆".repeat(Math.max(0, 5 - rating));
+    return Array.from({ length: 5 }, (_, i) => `<span class="flower-score ${i < rating ? "is-on" : ""}" aria-hidden="true">${flowerSVG({ size: 13 })}</span>`).join("");
   }
 
   /* -------------------------------------------------------
@@ -908,64 +864,34 @@
   let heroIndex = 0;
 
   function heroItem() { return byId.get(DATA.heroIds[heroIndex]) || TITLES[0]; }
-  function heroAccent(item) { return coverTheme(item).pal[2]; }
+  function heroAccent(item) { return coverTheme(item).pal[0]; }
 
-  function stackHTML() {
-    const ids = DATA.heroIds;
-    const current = ids[heroIndex];
-    const others = ids.filter((_, i) => i !== heroIndex);
-    return `<div class="stack-back one">${coverHTML(byId.get(others[0]))}</div>
-      <div class="stack-back two">${coverHTML(byId.get(others[1]))}</div>
-      <div class="stack-front">${coverHTML(byId.get(current), { large: true })}</div>`;
+  function featuredCaption(item) {
+    return `<a class="featured-title" href="#/title/${esc(item.id)}">${esc(item.title)}</a>
+      <p class="featured-meta">${esc([item.language, item.year].filter(Boolean).join(" · "))}</p>`;
   }
 
-  function heroCaption(item) {
-    const idx = DATA.heroIds.indexOf(item.id);
-    const line = DATA.heroLines[idx] || "";
-    return `<a class="hero-caption-link" href="#/title/${esc(item.id)}"><strong>${esc(item.title)}</strong></a>
-      <span class="dot"></span>${esc(item.language)} ${item.type === "book" ? "novel" : "story"} · ${item.year || ""}
-      <span class="dot"></span><span class="serif italic muted">${esc(line)}</span>`;
-  }
-
-  function heroBackdropImg(item) {
-    const img = IMAGES[item.id] || {};
-    const src = img.backdrop || img.poster;
-    return src ? `<img src="${esc(src)}" alt="" aria-hidden="true" decoding="async">` : "";
-  }
-
-  function heroHTML() {
-    const item = heroItem();
-    return `<section class="hero" id="hero" style="--hero-accent:${heroAccent(item)}">
-      <div class="hero-backdrop" id="hero-backdrop" aria-hidden="true">${heroBackdropImg(item)}</div>
-      ${petalsHTML()}
-      <div class="container hero-inner">
-        <div class="hero-copy">
-          <p class="eyebrow">A world of stories</p>
-          <h1 class="display">Some stories <em>never really</em> end.</h1>
-          <p class="lede hero-lede">Find the stories that make you laugh, cry, fall in love and stay a little longer - K-dramas, C-dramas, Thai dramas, Boys' Love and the books beside them.</p>
-          <div class="hero-actions">
-            <a class="btn btn-solid" href="#/discover">Explore stories
-              <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-            </a>
-          </div>
-          <div class="hero-caption">
-            <div class="hero-dots" role="group" aria-label="Featured stories">
-              ${DATA.heroIds.map((id, i) => `<button type="button" class="hero-dot ${i === heroIndex ? "is-active" : ""}" data-action="hero-dot" data-index="${i}" aria-label="Feature ${esc(byId.get(id).title)}" aria-pressed="${i === heroIndex}"></button>`).join("")}
-            </div>
-            <span id="hero-caption-text">${heroCaption(item)}</span>
-          </div>
-        </div>
-        <div class="hero-art">
-          <div class="poster-stack" id="hero-stack">${stackHTML()}</div>
-        </div>
+  function homeIntro() {
+    const name = (currentUser && currentUser.username) || prefs.profile.name || "there";
+    return `<section class="home-intro">
+      <div class="container">
+        <p class="home-hi">Hi, ${esc(name)}</p>
+        <h1 class="home-title">What are we watching?</h1>
       </div>
     </section>`;
   }
 
-  function petalsHTML() {
-    return `<div class="petals" aria-hidden="true">
-      ${Array.from({ length: 6 }, (_, i) => `<span class="petal" style="--x:${12 + i * 14}%;--dur:${14 + i * 3}s;--delay:${i * 2.4}s;--drift:${i % 2 ? -60 : 50}px"></span>`).join("")}
-    </div>`;
+  function featuredHTML() {
+    const item = heroItem();
+    return `<section class="featured" id="featured" aria-label="Featured story" style="--featured-tile:${heroAccent(item)}">
+      <div class="featured-stage">
+        <div class="featured-poster" id="hero-stack">${coverHTML(item, { large: true })}</div>
+        <div class="featured-slip" id="hero-caption-text">${featuredCaption(item)}</div>
+      </div>
+      <div class="hero-dots" role="group" aria-label="Featured stories">
+        ${DATA.heroIds.map((id, i) => `<button type="button" class="hero-dot ${i === heroIndex ? "is-active" : ""}" data-action="hero-dot" data-index="${i}" aria-label="Feature ${esc(byId.get(id).title)}" aria-pressed="${i === heroIndex}"></button>`).join("")}
+      </div>
+    </section>`;
   }
 
   function updateHero(index) {
@@ -973,7 +899,7 @@
     const item = heroItem();
     const stack = document.getElementById("hero-stack");
     if (stack) {
-      stack.innerHTML = stackHTML();
+      stack.innerHTML = coverHTML(item, { large: true });
       stack.classList.remove("hero-stack-fade");
       void stack.offsetWidth;
       stack.classList.add("hero-stack-fade");
@@ -983,11 +909,25 @@
       dot.setAttribute("aria-pressed", String(i === index));
     });
     const caption = document.getElementById("hero-caption-text");
-    if (caption) caption.innerHTML = heroCaption(item);
-    const backdrop = document.getElementById("hero-backdrop");
-    if (backdrop) backdrop.innerHTML = heroBackdropImg(item);
-    const hero = document.getElementById("hero");
-    if (hero) hero.style.setProperty("--hero-accent", heroAccent(item));
+    if (caption) caption.innerHTML = featuredCaption(item);
+    const featured = document.getElementById("featured");
+    if (featured) featured.style.setProperty("--featured-tile", heroAccent(item));
+  }
+
+  // Swipe the featured story on phones; the dots still work everywhere.
+  function initFeatured() {
+    const el = document.getElementById("featured");
+    if (!el) return;
+    let startX = null;
+    el.addEventListener("pointerdown", (e) => { startX = e.clientX; }, { passive: true });
+    el.addEventListener("pointerup", (e) => {
+      if (startX == null) return;
+      const dx = e.clientX - startX;
+      startX = null;
+      if (Math.abs(dx) < 40) return;
+      const n = DATA.heroIds.length;
+      updateHero((heroIndex + (dx < 0 ? 1 : n - 1)) % n);
+    }, { passive: true });
   }
 
   /* -------------------------------------------------------
@@ -998,19 +938,17 @@
     if (!entries.length) {
       return `<div class="continue-empty">
         <div>
-          <p class="eyebrow">Your shelf</p>
-          <h2 class="section-title">Your shelf is waiting.</h2>
+          <h2 class="section-title">Your shelf is empty for now.</h2>
           <p class="section-sub">Save a story to keep it close - progress, ratings and private notes live here.</p>
         </div>
-        <a class="btn btn-ghost btn-sm" href="#/discover">Find something to keep</a>
+        <a class="btn btn-ghost btn-sm" href="#/discover">Find a story</a>
       </div>`;
     }
     return `<div class="continue-head">
       <div>
-        <p class="eyebrow">Your shelf</p>
         <h2 class="section-title">Pick up where you left off</h2>
       </div>
-      <a class="section-link" href="#/my">Open My Universe →</a>
+      <a class="section-link" href="#/my">Open My Universe${chevron(14)}</a>
     </div>
     <div class="continue-rail">
       ${entries.map(({ item, entry }) => {
@@ -1019,9 +957,9 @@
         return `<a class="continue-card" href="#/title/${item.id}">
           <div class="continue-cover">${coverHTML(item, { small: true })}</div>
           <div class="continue-info">
-            <p class="title-card-kicker">${esc(shelfStatusLabel(entry.status, item))} · ${typeLabel(item)}</p>
+            <p class="continue-kicker">${esc(shelfStatusLabel(entry.status, item))} · ${typeLabel(item)}</p>
             <h3 class="continue-title">${esc(item.title)}</h3>
-            <p class="title-card-meta">${total ? `${progressUnit(item)} ${done} of ${total}` : esc(cardMeta(item))}</p>
+            <p class="continue-meta">${total ? `${progressUnit(item)} ${done} of ${total}` : esc(cardMeta(item))}</p>
             ${total ? `<div class="progress-track"><div class="progress-fill" style="width:${pct(done, total)}%"></div></div>` : ""}
           </div>
         </a>`;
@@ -1039,8 +977,8 @@
   }
 
   const AVATAR_PALETTES = [
-    ["#5A3A4B", "#2B222D"], ["#3E4460", "#232532"], ["#4F4432", "#28241B"],
-    ["#3F5148", "#1F2624"], ["#4A3A55", "#241F2B"], ["#5C4038", "#29221F"]
+    ["#F6CED8", "#F9F1DF"], ["#C6DEEF", "#F9F1DF"], ["#FAEDAA", "#F9F1DF"],
+    ["#D3E3BC", "#F9F1DF"], ["#F2E8D5", "#F9F1DF"], ["#E3D2B2", "#F9F1DF"]
   ];
   function avatarVars(name) {
     const p = AVATAR_PALETTES[hash(name) % AVATAR_PALETTES.length];
@@ -1056,27 +994,22 @@
   }
 
   function pageHome() {
-    const trending = TITLES.filter((t) => t.trending);
     const fresh = [...TITLES].filter((t) => t.year).sort((a, b) => b.year - a.year).slice(0, 8);
-    const actors = actorList().slice(0, 10);
-    return `${heroHTML()}
+    return `${homeIntro()}
+      ${featuredHTML()}
 
-      
-
-      
-
-
-     
+      <section class="section section--tight" aria-label="Pick up where you left off">
+        <div class="container">${shelfStrip()}</div>
+      </section>
 
       <section class="section" aria-labelledby="fresh-title">
         <div class="container">
           <div class="section-head">
             <div class="section-head-copy">
-              <p class="eyebrow">Fresh in the library</p>
-              <h2 class="section-title" id="fresh-title">Newly added stories.</h2>
-              <p class="section-sub">The newest titles in this catalogue. Release dates are only shown when they are real.</p>
+              <h2 class="section-title" id="fresh-title">Newly added</h2>
+              <p class="section-sub">The newest titles in this catalogue.</p>
             </div>
-            <a class="section-link" href="#/discover">Browse everything →</a>
+            <a class="section-link" href="#/discover">See everything${chevron(14)}</a>
           </div>
           <div class="poster-grid">
             ${fresh.map((t) => titleCard(t)).join("")}
@@ -1084,13 +1017,15 @@
         </div>
       </section>
 
-
       ${pairingSection(PAIRINGS.slice(0, 6))}
 
       <section class="editorial-close">
-        <p class="eyebrow eyebrow--plain">The stories that stayed</p>
-        <blockquote>Some stories end. Some become <em>a part of us.</em></blockquote>
-        <a class="btn btn-ghost" href="#/my">Enter My Universe</a>
+        <div class="container">
+          <div class="closing-pane">
+            <p class="closing-line">Some stories end. Some become a part of us.</p>
+            <a class="btn btn-solid" href="#/shelf">Open my shelf</a>
+          </div>
+        </div>
       </section>`;
   }
 
@@ -1188,8 +1123,8 @@
     const s = discoverState;
     return `<header class="page-head">
       <div class="container">
-        <p class="eyebrow">Discover</p>
-        <h1>Find the story that fits tonight.</h1>
+        
+<h1>Find the story that fits tonight.</h1>
         <p class="lede">Search the curated catalogue or filter by universe, country, language, genre, mood, cast or episode count. Every result says whether it is a series, film or book.</p>
         <p class="fine" data-tmdb-sync-note style="margin-top:10px">The catalogue refreshes automatically.</p>
       </div>
@@ -1284,7 +1219,7 @@
 
   function emptyDiscoverState() {
     return `<div class="empty-state">
-      <div class="empty-moon"></div>
+      <span class="empty-flower">${flowerSVG({ size: 44 })}</span>
       <h3>No stories match that yet.</h3>
       <p>Try removing a filter, or search a shorter word. The catalogue only contains real entries - nothing is invented to fill the space.</p>
       <button class="btn btn-ghost btn-sm" type="button" data-action="clear-filters">Clear all filters</button>
@@ -1376,7 +1311,7 @@
     box.innerHTML = `
       ${shows.length ? `<div class="results-head"><p class="results-count"><strong>${shows.length}</strong> shows &amp; films from the live catalogue</p></div>
         <div class="poster-grid">${shows.map(tmdbPosterCardHTML).join("")}</div>` : ""}
-      ${books.length ? `<div class="results-head" style="margin-top:26px"><p class="results-count"><strong>${books.length}</strong> books from the live catalogue</p><a class="section-link" href="#/live?section=books&q=${enc(q)}">Open live books →</a></div>
+      ${books.length ? `<div class="results-head" style="margin-top:26px"><p class="results-count"><strong>${books.length}</strong> books from the live catalogue</p><a class="section-link" href="#/live?section=books&q=${enc(q)}">Open live books${chevron(14)}</a></div>
         <div class="book-grid">${books.map(malBookCard).join("")}</div>` : ""}`;
   }
 
@@ -1402,48 +1337,79 @@
   /* -------------------------------------------------------
      Universe page
      ------------------------------------------------------- */
+  function dropTo(el) {
+    if (!el) return;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    requestAnimationFrame(() =>
+      el.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" }));
+  }
+
+  function universeMotif(key) {
+    const attrs = 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
+    if (key === "kdrama") {
+      return `<svg viewBox="0 0 80 80" aria-hidden="true" ${attrs}><path d="M14 38a26 26 0 0 1 52 0Z"/><path d="M40 38v24a7 7 0 0 0 14 0"/><path d="M14 38c-4 4-4 8 0 11M66 38c4 4 4 8 0 11"/></svg>`;
+    }
+    if (key === "cdrama") {
+      return `<svg viewBox="0 0 80 80" aria-hidden="true" ${attrs}><path d="M40 12v8"/><path d="M26 26h28l-4 34a10 10 0 0 1-20 0Z"/><path d="M32 38h16M30 50h20"/><path d="M40 62v8"/></svg>`;
+    }
+    if (key === "thai") {
+      return `<svg viewBox="0 0 80 80" aria-hidden="true" ${attrs}><circle cx="40" cy="40" r="13"/><path d="M40 10v10M40 60v10M10 40h10M60 40h10M19 19l7 7M54 54l7 7M61 19l-7 7M26 54l-7 7"/></svg>`;
+    }
+    if (key === "japanese") {
+      return `<svg viewBox="0 0 80 80" aria-hidden="true" ${attrs}><path d="M22 50a12 12 0 0 1 1-24 16 16 0 0 1 30-4 13 13 0 0 1 5 25Z"/><path d="M28 60h24"/></svg>`;
+    }
+    if (key === "books") {
+      return `<svg viewBox="0 0 80 80" aria-hidden="true" ${attrs}><path d="M40 24c-6-4-14-5-20-4v40c6-1 14 0 20 4 6-4 14-5 20-4V20c-6-1-14 0-20 4Z"/><path d="M40 24v40"/></svg>`;
+    }
+    return `<svg viewBox="0 0 80 80" aria-hidden="true" ${attrs}><circle cx="31" cy="36" r="14"/><circle cx="49" cy="44" r="14"/><circle cx="31" cy="36" r="3" fill="currentColor"/><circle cx="49" cy="44" r="3" fill="currentColor"/></svg>`;
+  }
+
   function pageUniverse(key) {
     const u = UNIVERSES[key];
     if (!u) return pageNotFound();
     const items = TITLES.filter(u.match);
-    const genres = [...new Set(items.flatMap((t) => t.genres))].sort((a, b) => a.localeCompare(b));
     const relatedCollections = COLLECTIONS.filter((c) => c.scope === key);
     let extra = "";
 
     if (key === "bl") {
       const countries = ["Thailand", "South Korea", "Japan", "Taiwan", "China"];
-      extra = `<section class="section" aria-labelledby="bl-countries">
-        
-          <div class="genre-grid">
+      extra = `<section class="section section--tight" aria-labelledby="bl-countries">
+        <div class="container">
+          <h2 class="section-title" id="bl-countries">By country</h2>
+          <div class="chip-row">
             ${countries.map((country) => {
               const n = items.filter((t) => t.type !== "book" && t.country === country).length;
+              return n ? `<a class="chip" href="#/discover?country=${enc(country)}">${esc(country)} · ${n}</a>` : "";
             }).join("")}
           </div>
         </div>
       </section>
-      ${pairingSection(PAIRINGS.filter((p) => p.entries.some((e) => byId.get(e.titleId)?.bl)), { id: "bl-pairings", eyebrow: "The chemistry department", title: "Couples you will never forget.", compact: true })}`;
-    } else if (key === "cdrama") {
-      extra = "";
+      ${pairingSection(PAIRINGS.filter((p) => p.entries.some((e) => byId.get(e.titleId)?.bl)), { id: "bl-pairings", title: "Couples you will never forget.", compact: true })}`;
     }
 
-    return `<header class="page-head page-head--universe" style="--uni-accent:${u.accent}">
-      <div class="container">
-        <p class="eyebrow">${esc(u.eyebrow)}</p>
-        <h1>${esc(u.pageTitle)}</h1>
-        <p class="lede">${esc(u.pageDesc)}</p>
+    return `<header class="universe-block ${key === "bl" ? "universe-block--bl" : ""}" style="--uni-accent:${u.accent}">
+      <div class="container universe-block-inner">
+        <div class="universe-block-copy">
+          <h1>${esc(u.pageTitle)}</h1>
+          <p>${esc(u.cardDesc)}</p>
+        </div>
+        <span class="universe-motif" aria-hidden="true">${universeMotif(key)}</span>
       </div>
     </header>
     ${extra}
-    <section class="section section--line" aria-label="${esc(u.cardTitle)} catalogue" data-universe-live data-universe-key="${key}">
+    <section class="section" aria-label="${esc(u.cardTitle)} catalogue" data-universe-live data-universe-key="${key}">
       <div class="container">
         <div class="results-head">
           <p class="results-count" data-universe-count><strong>${items.length}</strong> stories in this universe</p>
           <div class="results-actions">
-            <button class="text-btn" type="button" data-universe-refresh>Refresh the shelf</button>
+            <button class="btn btn-quiet btn-sm" type="button" data-universe-refresh>
+              <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg>
+              Refresh
+            </button>
           </div>
         </div>
         <p class="fine" data-universe-status>Loading the newest ${esc(u.cardTitle)} stories…</p>
-        <div class="genre-grid" data-universe-genres hidden></div>
+        <div class="genre-grid genre-grid--compact" data-universe-genres hidden></div>
         <div class="universe-filter" data-universe-filtered hidden></div>
         <div class="universe-genres" data-universe-sections></div>
       </div>
@@ -1451,10 +1417,10 @@
     ${relatedCollections.length ? `<section class="section section--line" aria-labelledby="universe-collections">
       <div class="container">
         <div class="section-head">
-          <div class="section-head-copy"><p class="eyebrow">Editorial collections</p><h2 class="section-title" id="universe-collections">Shelves inside the universe.</h2></div>
-          <a class="section-link" href="#/collections?scope=${key}">All collections →</a>
+          <div class="section-head-copy"><h2 class="section-title" id="universe-collections">Shelves inside the universe.</h2></div>
+          <a class="section-link" href="#/collections?scope=${key}">All collections${chevron(14)}</a>
         </div>
-        <div class="collection-grid">${relatedCollections.slice(0, 6).map(collectionCard).join("")}</div>
+        <div class="collection-rail">${relatedCollections.slice(0, 6).map(collectionCard).join("")}</div>
       </div>
     </section>` : ""}`;
   }
@@ -1475,9 +1441,8 @@
 
   function serviceRow(s) {
     const inner = `<span class="service-glyph">${esc(s.service.charAt(0).toUpperCase())}</span>
-      <span class="service-info"><strong>${esc(s.service)}</strong><small>${KIND_LABEL[s.kind] || "Find it"}${s.note ? ` · ${esc(s.note)}` : ""}</small></span>
-      <span class="service-badge">${s.source === "official" ? "Official" : "Community"}</span>
-      ${s.url ? '<span class="service-arrow">↗</span>' : ""}`;
+      <span class="service-info"><strong>${esc(s.service)}</strong>${s.note ? `<small>${esc(s.note)}</small>` : ""}</span>
+      <span class="service-badge ${s.source === "official" ? "is-official" : "is-community"}">${s.source === "official" ? "Official" : "Community"}</span>`;
     return s.url
       ? `<a class="service-row" href="${s.url}" target="_blank" rel="noopener noreferrer">${inner}</a>`
       : `<div class="service-row">${inner}</div>`;
@@ -1490,8 +1455,7 @@
       : "No specific platform is listed for this title in the demo catalogue. Use the live check below.";
     return `<section class="panel" aria-labelledby="where-h">
       <div class="panel-head">
-        <h2 class="panel-title" id="where-h">Where to find it</h2>
-        <span class="badge badge--soft">Region varies</span>
+        <h2 class="panel-title" id="where-h">Where to watch</h2>
       </div>
       <p class="panel-sub">${esc(summary)}</p>
       <div class="availability-list">
@@ -1529,7 +1493,7 @@
         ${(BOOK_EDITIONS[item.id] || []).map((ed) => `<div class="edition-row">
           <span class="edition-format">${esc([ed.language, ed.format].filter(Boolean).join(" · "))}</span>
           <span class="edition-pub">${esc([ed.publisher, ed.access].filter(Boolean).join(" · "))}</span>
-          ${ed.url ? `<a class="section-link" href="${esc(ed.url)}" target="_blank" rel="noopener noreferrer">Check edition →</a>` : ""}
+          ${ed.url ? `<a class="section-link" href="${esc(ed.url)}" target="_blank" rel="noopener noreferrer">Check edition${chevron(14)}</a>` : ""}
         </div>`).join("")}
       </div>` : ""}
       <p class="fine">For serialized works, completion can change. Check the source before starting. Editions and translations may differ.</p>
@@ -1539,31 +1503,24 @@
   /* -------------------------------------------------------
      Detail page
      ------------------------------------------------------- */
-  function metaBadges(item) {
-    const bits = [];
-    if (item.year) bits.push(String(item.year));
-    if (item.country) bits.push(item.country);
-    if (item.type === "show") {
-      if (item.episodes) bits.push(`${item.episodes} episodes`);
-      if (item.network) bits.push(item.network);
-    }
-    if (item.type === "movie" && item.minutes) bits.push(`${item.minutes} min`);
-    if (item.type === "book") {
-      if (item.author) bits.push(`by ${item.author}`);
-      if (item.book?.chapters) bits.push(`${item.book.chapters} chapters`);
-    }
-    return bits.filter(Boolean).map((b) => `<span class="badge">${esc(b)}</span>`).join("")
-      + item.genres.map((g) => `<span class="badge">${esc(g)}</span>`).join("");
+  function detailBadges(item) {
+    const pills = [];
+    pills.push(`<span class="badge">${esc(typeLabel(item))}</span>`);
+    if (item.language) pills.push(`<span class="badge">${esc(item.language)}</span>`);
+    if (item.bl) pills.push(`<span class="badge badge--bl">Boys' Love</span>`);
+    if (item.book?.status === "Complete") pills.push(`<span class="badge badge--done">Complete</span>`);
+    else if (item.book?.status) pills.push(`<span class="badge badge--ongoing">${esc(item.book.status)}</span>`);
+    return pills.join("");
   }
 
   function statusButtons(item, entry) {
-    return STATUSES.map((s) => `<button type="button" class="${entry?.status === s.id ? "is-active" : ""}" data-action="set-status" data-id="${item.id}" data-status="${s.id}">${esc(shelfStatusLabel(s.id, item))}</button>`).join("");
+    return STATUSES.map((s) => `<button type="button" class="${entry?.status === s.id ? "is-active" : ""}" data-action="set-status" data-id="${item.id}" data-status="${s.id}">${entry?.status === s.id ? tick(12) : ""}${esc(shelfStatusLabel(s.id, item))}</button>`).join("");
   }
 
   function starButtons(item, rating) {
     return Array.from({ length: 5 }, (_, i) => {
       const n = i + 1;
-      return `<button type="button" class="star-btn ${n <= rating ? "is-on" : ""}" data-action="rate" data-id="${item.id}" data-value="${n}" aria-label="Rate ${n} out of 5">★</button>`;
+      return `<button type="button" class="star-btn ${n <= rating ? "is-on" : ""}" data-action="rate" data-id="${item.id}" data-value="${n}" aria-label="Rate ${n} out of 5">${flowerSVG({ size: 22 })}</button>`;
     }).join("");
   }
 
@@ -1590,36 +1547,35 @@
     return `<section class="panel" aria-labelledby="shelf-h">
       <div class="panel-head">
         <h2 class="panel-title" id="shelf-h">Your shelf</h2>
-        ${entry ? `<button type="button" class="btn btn-quiet btn-sm" data-action="remove-entry" data-id="${item.id}">Remove</button>` : ""}
+        ${entry ? `<button type="button" class="text-btn text-btn--berry" data-action="remove-entry" data-id="${item.id}">Remove</button>` : ""}
       </div>
-      <p class="shelf-empty">${entry ? "Saved." : "Save this story to track it, rate it and keep a private note."}</p>
-      <div class="segmented" role="group" aria-label="Shelf status">
+      <p class="shelf-empty">${entry ? "Saved to your shelf." : "Save this story to track it, rate it and keep a private note."}</p>
+      <div class="status-pills" role="group" aria-label="Shelf status">
         ${statusButtons(item, entry)}
       </div>
       ${progressPanel(item, entry)}
       ${item.type === "show" && item.episodes ? `<details class="episode-details">
-        <summary class="text-btn">Episode tracker</summary>
+        <summary class="episode-summary">Episode tracker${chevron(18)}</summary>
         <div class="episode-grid">
           ${Array.from({ length: item.episodes }, (_, i) => {
             const n = i + 1;
-            return `<label class="episode-chip ${n <= (entry?.progress || 0) ? "is-watched" : ""}"><input type="checkbox" data-episode data-id="${item.id}" value="${n}" ${n <= (entry?.progress || 0) ? "checked" : ""}> Ep ${String(n).padStart(2, "0")}</label>`;
+            const watched = n <= (entry?.progress || 0);
+            return `<label class="episode-chip ${watched ? "is-watched" : ""}"><input type="checkbox" data-episode data-id="${item.id}" value="${n}" ${watched ? "checked" : ""}> Ep ${String(n).padStart(2, "0")}${watched ? tick(12) : ""}</label>`;
           }).join("")}
         </div>
       </details>` : ""}
       <div class="rating-row">
         <span class="rating-label">Your rating</span>
         <div class="stars">${starButtons(item, entry?.rating || 0)}</div>
-        <span class="rating-value">${entry?.rating ? `${entry.rating}/5` : "Not rated"}</span>
       </div>
-      <div class="field">
-        <label for="note-${item.id}">Private note</label>
-        <textarea class="textarea" id="note-${item.id}" maxlength="500" placeholder="A line for yourself…">${esc(entry?.note || "")}</textarea>
+      <div class="note-sheet">
+        <label class="note-label" for="note-${item.id}">Private note</label>
+        <textarea class="note-lines" id="note-${item.id}" maxlength="500" placeholder="A line for yourself…">${esc(entry?.note || "")}</textarea>
       </div>
       <div class="note-actions">
         <span class="fine">Saved only in this browser.</span>
-        <button type="button" class="btn btn-ghost btn-sm" data-action="save-note" data-id="${item.id}">Save note</button>
+        <button type="button" class="btn btn-solid btn-sm" data-action="save-note" data-id="${item.id}">Save note</button>
       </div>
-      ${entry?.note ? `<p class="saved-note">“${esc(entry.note)}”</p>` : ""}
     </section>`;
   }
 
@@ -1649,14 +1605,14 @@
     if (!item.cast || !item.cast.length) return "";
     return `<section class="panel" aria-labelledby="cast-h">
       <div class="panel-head">
-        <h2 class="panel-title" id="cast-h">Cast &amp; characters</h2>
-        <span class="badge badge--soft">On-screen</span>
+        <h2 class="panel-title" id="cast-h">Cast</h2>
       </div>
       <p class="panel-sub">Actor and character names are kept separate. Nothing here implies a real-life relationship.</p>
-      <div class="cast-list">
-        ${item.cast.map((c) => `<a class="cast-chip" href="#/actor/${enc(c.actor)}">
+      <div class="cast-rail">
+        ${item.cast.map((c) => `<a class="cast-person" href="#/actor/${enc(c.actor)}">
           <span class="cast-avatar" style="${avatarVars(c.actor)}" aria-hidden="true">${esc(initials(c.actor))}</span>
-          <span><strong>${esc(c.actor)}</strong><small>as ${esc(c.role)}</small></span>
+          <span class="cast-name">${esc(c.actor)}</span>
+          <span class="cast-role">as ${esc(c.role)}</span>
         </a>`).join("")}
       </div>
     </section>`;
@@ -1685,7 +1641,7 @@
             <p class="title-card-kicker">${esc(b.book?.relationship || "Related book")}</p>
             <h3>${esc(b.title)}</h3>
             <p>${esc(b.author || "Author not listed")} · ${esc(b.book?.format || "Book")}</p>
-            <span class="text-btn">Open the book →</span>
+            <span class="text-btn">Open the book${chevron(12)}</span>
           </div>
         </a>`).join("")}
       </div>
@@ -1705,7 +1661,7 @@
         ${shows.map((s) => `<a class="adaptation-row" href="#/title/${s.id}">
           <div class="adaptation-cover">${coverHTML(s, { xs: true })}</div>
           <div class="adaptation-info"><strong>${esc(s.title)}</strong><small>${esc([s.country, s.year].filter(Boolean).join(" · "))}${s.episodes ? ` · ${s.episodes} episodes` : ""}</small></div>
-          <span aria-hidden="true">→</span>
+          <span aria-hidden="true">${chevron(16)}</span>
         </a>`).join("")}
       </div>
     </section>`;
@@ -1713,10 +1669,13 @@
 
   function collectionMenuHTML(id) {
     return `<div class="collection-add">
-      <button type="button" class="btn btn-solid collection-add-btn" data-action="toggle-collection-menu" data-id="${esc(id)}" aria-expanded="false">Add to collection</button>
-      <div class="collection-menu" data-collection-menu="${esc(id)}" hidden>
+      <button type="button" class="btn btn-ghost" data-action="toggle-collection-menu" data-id="${esc(id)}" aria-expanded="false">Add to collection</button>
+      <div class="sheet collection-sheet" data-collection-menu="${esc(id)}" hidden>
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <h2 class="sheet-title">Add to collection</h2>
         ${(prefs.customCollections || []).map((c) => `<button type="button" class="collection-option" data-action="add-to-collection" data-id="${esc(id)}" data-collection="${c.id}">${esc(c.name)}</button>`).join("")}
         <a class="collection-option collection-option--new" href="#/collections?new=1&add=${encodeURIComponent(id)}">+ Create new collection</a>
+        <button type="button" class="btn btn-ghost" data-action="close-collection-menu">Close</button>
       </div>
     </div>`;
   }
@@ -1766,56 +1725,55 @@
   function pageTitlePage(id) {
     const item = byId.get(id);
     if (!item) return pageNotFound("We could not find that story in the catalogue.");
-    const theme = coverTheme(item);
     const entry = library[id];
     const similar = similarTo(item);
+    const img = IMAGES[item.id] || {};
+    const backdrop = img.backdrop || img.poster;
+    const longSynopsis = (item.synopsis || "").length > 320;
     return `<div class="detail-page">
       <div class="container">
-        <nav class="breadcrumb" aria-label="Breadcrumb">
-          <a href="#/">Home</a><span>/</span>
-          <a href="#/discover">Discover</a><span>/</span>
-          <span aria-current="page">${esc(item.title)}</span>
-        </nav>
-
-        <header class="detail-hero" style="--detail-accent:${theme.pal[2]}">
-          ${(IMAGES[item.id]?.backdrop || IMAGES[item.id]?.poster) ? `<img class="detail-backdrop" src="${esc(IMAGES[item.id]?.backdrop || IMAGES[item.id]?.poster)}" alt="" aria-hidden="true">` : ""}
-          <div class="detail-cover">${coverHTML(item, { large: true })}</div>
+        <header class="detail-hero">
+          <div class="detail-backdrop-wrap">
+            ${backdrop ? `<img class="detail-backdrop" src="${esc(backdrop)}" alt="" aria-hidden="true">` : ""}
+            <a class="icon-btn icon-btn--cream detail-back" href="#/discover" aria-label="Back to discover">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6-6 6 6 6"/></svg>
+            </a>
+          </div>
+          <div class="detail-cover">
+            <span class="washi" aria-hidden="true"></span>
+            ${coverHTML(item, { large: true })}
+          </div>
           <div class="detail-info">
-            <div class="detail-kicker">
-              <span class="badge">${typeLabel(item)}</span>
-              ${item.language ? `<span class="badge">${esc(item.language)}</span>` : ""}
-              ${item.bl ? '<span class="badge badge--bl">Boys\' Love</span>' : ""}
-              ${item.book?.status ? `<span class="badge ${item.book.status === "Complete" ? "badge--done" : "badge--ongoing"}">${esc(item.book.status)}</span>` : ""}
-            </div>
             <h1 class="detail-title">${esc(item.title)}</h1>
             ${item.originalTitle ? `<p class="detail-original">${esc(item.originalTitle)}</p>` : ""}
-            <div class="detail-meta">${metaBadges(item)}</div>
-            <p class="detail-synopsis ${(item.synopsis || "").length > 220 ? "is-clamped" : ""}" id="synopsis-${item.id}">${esc(item.synopsis)}</p>
-            ${(item.synopsis || "").length > 220 ? `<button type="button" class="text-btn" data-action="expand-synopsis" data-id="${item.id}" aria-expanded="false" aria-controls="synopsis-${item.id}">Read full synopsis</button>` : ""}
-            <div class="detail-actions">
-              <button type="button" class="btn btn-solid" data-action="set-status" data-id="${item.id}" data-status="watching">${entry?.status === "watching" ? esc(shelfStatusLabel("watching", item)) : item.type === "book" ? "Start reading" : "Start watching"}</button>
-              <button type="button" class="btn btn-ghost" data-action="set-status" data-id="${item.id}" data-status="plan">${item.type === "book" ? "Plan to read" : "Plan to watch"}</button>
-              <button type="button" class="fav-btn ${entry?.favourite ? "is-active" : ""}" data-action="toggle-fav" data-id="${item.id}" aria-pressed="${!!entry?.favourite}">♥ Favourite</button>
-            </div>
-            ${collectionMenuHTML(item.id)}
+            <div class="detail-kicker">${detailBadges(item)}</div>
+            <p class="detail-synopsis ${longSynopsis ? "is-clamped" : ""}" id="synopsis-${item.id}">${esc(item.synopsis)}</p>
+            ${longSynopsis ? `<button type="button" class="text-btn" data-action="expand-synopsis" data-id="${item.id}" aria-expanded="false" aria-controls="synopsis-${item.id}">Read full synopsis</button>` : ""}
           </div>
         </header>
 
+        <div class="detail-actions" role="group" aria-label="Actions for ${esc(item.title)}">
+          <button type="button" class="btn btn-solid detail-primary" data-action="set-status" data-id="${item.id}" data-status="watching">${entry?.status === "watching" ? esc(shelfStatusLabel("watching", item)) : item.type === "book" ? "Start reading" : "Start watching"}</button>
+          <button type="button" class="btn btn-ghost" data-action="set-status" data-id="${item.id}" data-status="plan">${item.type === "book" ? "Plan to read" : "Plan to watch"}</button>
+          <button type="button" class="fav-btn ${entry?.favourite ? "is-active" : ""}" data-action="toggle-fav" data-id="${item.id}" aria-pressed="${!!entry?.favourite}" aria-label="Favourite">
+            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="${entry?.favourite ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-9.3A4.2 4.2 0 0 1 12 7a4.2 4.2 0 0 1 7 3.7C19 15.6 12 20 12 20Z"/></svg>
+          </button>
+          ${collectionMenuHTML(item.id)}
+        </div>
+
         <div class="detail-layout">
           <div class="detail-col">
+            ${shelfPanel(item, entry)}
             ${availabilityPanel(item)}
             ${tmdbInfoPanelHTML(item)}
-            ${sourceBookPanel(item)}
-            ${adaptationPanel(item)}
             ${castPanel(item)}
             ${pairingsForTitle(item.id).length ? `<section class="panel" aria-labelledby="pairing-h">
               <div class="panel-head"><h2 class="panel-title" id="pairing-h">On-screen pairing</h2></div>
               <div class="pairing-rail">${pairingsForTitle(item.id).map(pairingCard).join("")}</div>
             </section>` : ""}
-          </div>
-          <div class="detail-col detail-col--side">
+            ${sourceBookPanel(item)}
+            ${adaptationPanel(item)}
             ${bookPanel(item)}
-            ${shelfPanel(item, entry)}
             ${glancePanel(item)}
           </div>
         </div>
@@ -1823,9 +1781,7 @@
         ${similar.length ? `<section class="detail-related" aria-labelledby="similar-h">
           <div class="section-head">
             <div class="section-head-copy">
-              <p class="eyebrow">More like this</p>
-              <h2 class="section-title" id="similar-h">If this one stays with you.</h2>
-              <p class="section-sub">Matched on shared genre, language and mood - the reason is written under each card.</p>
+              <h2 class="section-title" id="similar-h">If this one stays with you</h2>
             </div>
           </div>
           <div class="poster-grid">
@@ -1839,26 +1795,20 @@
   /* -------------------------------------------------------
      Collections
      ------------------------------------------------------- */
-  function userCollectionTile(c) {
-    return `<a class="genre-tile" href="#/collection/${c.id}" style="${genreStyle(c.name)}">
-      ${genreGlyph(c.name)}
-      <span class="genre-tile-name">${esc(c.name)}</span>
-      <span class="genre-tile-desc">${esc(c.description || "No description yet.")}</span>
-      <span class="genre-tile-count">${c.titleIds.length} ${c.titleIds.length === 1 ? "story" : "stories"}</span>
-    </a>`;
-  }
-
   function collectionFormHTML(addId) {
-    return `<form class="panel collection-form" data-collection-form data-add-id="${esc(addId || "")}" style="margin-bottom:22px">
-      <div class="panel-head"><h2 class="panel-title">New collection</h2></div>
-      <p class="panel-sub">${addId ? "The story you picked is added as soon as you create it." : "Give it a name and a short description."}</p>
-      <div class="field" style="margin-bottom:12px"><label for="collection-name">Name</label><input class="input" id="collection-name" maxlength="60" required placeholder="Late-night comfort shows"></div>
-      <div class="field" style="margin-bottom:14px"><label for="collection-desc">Description</label><textarea class="textarea" id="collection-desc" maxlength="240" placeholder="What belongs here?"></textarea></div>
-      <div class="hero-actions">
-        <button class="btn btn-solid btn-sm" type="submit">Create collection</button>
-        <a class="btn btn-ghost btn-sm" href="#/collections">Cancel</a>
-      </div>
-    </form>`;
+    return `<div class="sheet-scrim">
+      <form class="sheet collection-form" data-collection-form data-add-id="${esc(addId || "")}">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="panel-head"><h2 class="panel-title">New collection</h2></div>
+        <p class="panel-sub">${addId ? "The story you picked is added as soon as you create it." : "Give it a name and a short description."}</p>
+        <div class="field" style="margin-bottom:12px"><label for="collection-name">Name</label><input class="input" id="collection-name" maxlength="60" required placeholder="Late-night comfort shows"></div>
+        <div class="field" style="margin-bottom:14px"><label for="collection-desc">Description</label><textarea class="textarea" id="collection-desc" maxlength="240" placeholder="What belongs here?"></textarea></div>
+        <div class="hero-actions">
+          <button class="btn btn-solid" type="submit">Create collection</button>
+          <a class="btn btn-ghost" href="#/collections">Cancel</a>
+        </div>
+      </form>
+    </div>`;
   }
 
   function pageCollections(params) {
@@ -1867,41 +1817,42 @@
     const list = prefs.customCollections || [];
     return `<header class="page-head">
       <div class="container">
-        <p class="eyebrow">Your collections</p>
         <h1>Gather the stories you keep.</h1>
         <p class="lede">Name a collection, describe it, and add any series, film or book to it.</p>
       </div>
     </header>
-    <section class="section" style="padding-top:0" aria-label="Your collections">
+    <section class="section section--tight" aria-label="Your collections">
       <div class="container">
-        ${creating ? collectionFormHTML(addId) : ""}
-        <div class="genre-grid">
-          <button type="button" class="genre-tile genre-tile--add" data-action="new-collection" style="--genre-a:#2A2B38;--genre-b:#4A3A55;--genre-accent:#C49A78">
-            <span class="genre-tile-glyph" aria-hidden="true">+</span>
-            <span class="genre-tile-name">New collection</span>
-            <span class="genre-tile-count">Name it, describe it, fill it</span>
+        <div class="folder-grid">
+          <button type="button" class="folder-card folder-card--new" data-action="new-collection">
+            <span class="folder-name">New collection</span>
+            <span class="folder-count">Name it, describe it, fill it</span>
           </button>
-          ${list.map(userCollectionTile).join("")}
+          ${list.map(folderCard).join("")}
         </div>
-        
       </div>
-    </section>`;
+    </section>
+    ${creating ? collectionFormHTML(addId) : ""}`;
   }
 
   function pageCollection(id) {
     const custom = (prefs.customCollections || []).find((c) => c.id === id);
     if (custom) {
       const entries = collectionEntries(custom);
-      return `<header class="page-head" style="--uni-accent:#C49A78">
-        <div class="container">
-          <p class="eyebrow">Your collection</p>
-          <h1>${esc(custom.name)}</h1>
-          <p class="lede">${esc(custom.description || "No description yet.")}</p>
-          <div class="hero-actions" style="margin-top:20px">
-            <a class="btn btn-ghost btn-sm" href="#/collections">All collections</a>
-            <button type="button" class="btn btn-ghost btn-sm" data-action="edit-collection" data-collection="${custom.id}">Rename / describe</button>
-            <button type="button" class="btn btn-danger btn-sm" data-action="delete-collection" data-collection="${custom.id}"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg> Delete collection</button>
+      return `<header class="universe-block" style="--uni-accent:#FAEDAA">
+        <div class="container universe-block-inner">
+          <div class="universe-block-copy">
+            <h1>${esc(custom.name)}</h1>
+            <p>${esc(custom.description || "No description yet.")}</p>
           </div>
+          <span class="universe-motif" aria-hidden="true">${flowerSVG({ size: 56 })}</span>
+        </div>
+        <div class="container pill-row">
+          <a class="chip" href="#/collections">All collections</a>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="edit-collection" data-collection="${custom.id}">Rename / describe</button>
+          <button type="button" class="btn btn-danger btn-sm" data-action="delete-collection" data-collection="${custom.id}">Delete collection</button>
+        </div>
+        <div class="container">
           <div class="collection-edit" data-collection-edit hidden style="margin-top:16px;max-width:520px">
             <div class="field" style="margin-bottom:10px"><label for="edit-collection-name">Name</label><input class="input" id="edit-collection-name" maxlength="60" value="${esc(custom.name)}"></div>
             <div class="field" style="margin-bottom:12px"><label for="edit-collection-desc">Description</label><textarea class="textarea" id="edit-collection-desc" maxlength="240">${esc(custom.description || "")}</textarea></div>
@@ -1909,15 +1860,15 @@
           </div>
         </div>
       </header>
-      <section class="section section--line" aria-label="${esc(custom.name)} titles">
+      <section class="section" aria-label="${esc(custom.name)} titles">
         <div class="container">
           <div class="collection-search-row">
-            <a class="btn btn-ghost btn-sm" href="#/discover?addTo=${custom.id}">+ Add stories</a>
+            <a class="btn btn-solid btn-sm" href="#/discover?addTo=${custom.id}">+ Add stories</a>
           </div>
           <div class="results-head"><p class="results-count"><strong>${entries.length}</strong> ${entries.length === 1 ? "story" : "stories"} in this collection</p></div>
           ${entries.length
             ? `<div class="poster-grid">${entries.map(collectionEntryCard).join("")}</div>`
-            : `<div class="empty-state"><div class="empty-moon"></div><h3>Nothing here yet.</h3><p>Search above, or open any story and use <strong>Add to collection</strong>.</p></div>`}
+            : `<div class="empty-state"><span class="empty-flower">${flowerSVG({ size: 44 })}</span><h3>Nothing here yet.</h3><p>Search above, or open any story and use <strong>Add to collection</strong>.</p></div>`}
         </div>
       </section>`;
     }
@@ -1925,21 +1876,23 @@
     if (!c) return pageNotFound("That collection does not exist.");
     const items = c.titleIds.map((tid) => byId.get(tid)).filter(Boolean);
     const saved = prefs.savedCollections.includes(c.id);
-    return `<header class="page-head" style="--uni-accent:${c.accent}">
-      <div class="container">
-        <p class="eyebrow">${esc(c.eyebrow)}</p>
-        <h1>${esc(c.title)}</h1>
-        <p class="lede">${esc(c.description)}</p>
-        ${c.note ? `<p class="about-note">${esc(c.note)}</p>` : ""}
-        <div class="hero-actions" style="margin-top:20px">
-          <button type="button" class="btn btn-ghost btn-sm" data-action="save-collection" data-collection="${c.id}">${saved ? "Saved ✓" : "Save collection"}</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-action="share-collection" data-collection="${c.id}">Share</button>
+    return `<header class="universe-block" style="--uni-accent:${c.accent}">
+      <div class="container universe-block-inner">
+        <div class="universe-block-copy">
+          <h1>${esc(c.title)}</h1>
+          <p>${esc(c.description)}</p>
         </div>
+        <span class="universe-motif" aria-hidden="true">${flowerSVG({ size: 56 })}</span>
       </div>
+      <div class="container pill-row">
+        <button type="button" class="btn ${saved ? "btn-quiet" : "btn-solid"} btn-sm" data-action="save-collection" data-collection="${c.id}">${saved ? "Saved" : "Save"}</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="share-collection" data-collection="${c.id}">Share</button>
+      </div>
+      ${c.note ? `<div class="container"><p class="block-note">${esc(c.note)}</p></div>` : ""}
     </header>
-    <section class="section section--line" aria-label="${esc(c.title)} titles">
+    <section class="section" aria-label="${esc(c.title)} titles">
       <div class="container">
-        <div class="results-head"><p class="results-count"><strong>${items.length}</strong> stories in this collection</p><a class="section-link" href="#/collections">All collections →</a></div>
+        <div class="results-head"><p class="results-count"><strong>${items.length}</strong> stories in this collection</p><a class="section-link" href="#/collections">All collections${chevron(14)}</a></div>
         <div class="poster-grid">${items.map((t) => titleCard(t)).join("")}</div>
       </div>
     </section>`;
@@ -1948,18 +1901,92 @@
   /* -------------------------------------------------------
      Moods
      ------------------------------------------------------- */
+  let pendingMoodDrop = false;
+
+  const MOOD_GENRE = {
+    butterflies: "Romance", heartbreak: "Drama", comfort: "Comedy", adventure: "Adventure",
+    chemistry: "Romance", addictive: "Thriller", bittersweet: "Drama", "happy-ending": "Comedy"
+  };
+
+  function moodLiveSection(selected) {
+    if (!selected.length) return "";
+    const genre = MOOD_GENRE[selected[0]] || "Romance";
+    return `<section class="mood-live" data-mood-live data-genre="${esc(genre)}" aria-label="More stories for this mood">
+      <div class="section-head">
+        <div class="section-head-copy">
+          <h2 class="section-title">More for this mood</h2>
+          <p class="section-sub">Loaded from the live catalogue, a hundred at a time.</p>
+        </div>
+      </div>
+      <p class="fine" data-mood-live-status>Loading stories…</p>
+      <div class="live-grid" data-mood-live-grid></div>
+      <div class="pager"><button class="btn btn-ghost" type="button" data-mood-more>Load more</button></div>
+    </section>`;
+  }
+
+  // Pulls the live catalogue into the mood page, a batch of pages at a time.
+  async function initMoodLive() {
+    const root = document.querySelector("[data-mood-live]");
+    if (!root) return;
+    const genre = root.dataset.genre;
+    const grid = root.querySelector("[data-mood-live-grid]");
+    const status = root.querySelector("[data-mood-live-status]");
+    const more = root.querySelector("[data-mood-more]");
+    if (!genre || !grid) return;
+    const seen = new Set();
+    let next = 1;
+    let totalPages = Infinity;
+    let loading = false;
+
+    const loadBatch = async () => {
+      if (loading) return;
+      loading = true;
+      if (more) more.disabled = true;
+      status.textContent = "Loading stories…";
+      try {
+        const pages = [];
+        for (let p = next; p < next + 3 && p <= totalPages; p++) pages.push(p);
+        if (!pages.length) { if (more) more.hidden = true; return; }
+        const batches = await Promise.all(pages.map((page) =>
+          fetch(`${LIVE_API}/api/genre?name=${encodeURIComponent(genre)}&page=${page}`, { signal: AbortSignal.timeout(30000) })
+            .then((res) => { if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.json(); })));
+        batches.forEach((data) => {
+          if (data.totalPages) totalPages = Math.min(totalPages, data.totalPages);
+          const list = (data.results || []).filter((rec) => rec && rec.tmdbId);
+          indexTmdbRecords(list);
+          list.forEach((rec) => {
+            if (findByTmdbId(rec.tmdbId)) return;
+            const key = `${rec.mediaType}:${rec.tmdbId}`;
+            if (seen.has(key)) return;
+            seen.add(key);
+            grid.insertAdjacentHTML("beforeend", liveTmdbCardHTML(rec));
+          });
+        });
+        next = pages[pages.length - 1] + 1;
+        status.textContent = `${grid.children.length} ${grid.children.length === 1 ? "story" : "stories"} loaded for this mood`;
+        if (more) more.hidden = next > totalPages;
+      } catch (err) {
+        status.textContent = "More stories can't load right now.";
+      } finally {
+        loading = false;
+        if (more) more.disabled = false;
+      }
+    };
+    more?.addEventListener("click", loadBatch);
+    await loadBatch();
+  }
+
   function pageMoods(params) {
     const selected = (params.get("mood") || "").split(",").filter((m) => MOOD_BY_ID.has(m));
     const items = selected.length ? TITLES.filter((t) => t.moods.some((m) => selected.includes(m))) : [];
     const labels = selected.map((m) => MOOD_BY_ID.get(m).label);
     return `<header class="page-head">
       <div class="container">
-        <p class="eyebrow">Mood finder</p>
         <h1>What are you in the mood for?</h1>
         <p class="lede">Choose one or more feelings. Recommendations come from the moods tagged on each story - simple, transparent rules, not an AI model.</p>
       </div>
     </header>
-    <section class="section" style="padding-top:0" aria-label="Mood picker">
+    <section class="section section--tight" aria-label="Mood picker">
       <div class="container">
         <div class="mood-grid">
           ${MOODS.map((m) => moodCard(m, { active: selected.includes(m.id) })).join("")}
@@ -1968,10 +1995,11 @@
           ${selected.length ? `<div class="mood-selected-note">
             <span>Because you chose <strong>${esc(labels.join(" · "))}</strong></span>
             <span class="mood-explain">${items.length} ${items.length === 1 ? "story matches" : "stories match"} - showing any of your selected moods.</span>
-            <button type="button" class="chip" data-action="go" data-href="#/moods">Reset</button>
+            <button type="button" class="btn btn-quiet btn-sm" data-action="go" data-href="#/moods">Reset moods</button>
           </div>
-          ${items.length ? `<div class="poster-grid">${items.map((t) => titleCard(t, { reason: `Matches ${labels.join(" · ")}` })).join("")}</div>` : `<div class="empty-state"><div class="empty-moon"></div><h3>No stories match that combination.</h3><p>Try one mood at a time - the catalogue is small and honest, so empty is a real answer.</p></div>`}`
-          : `<div class="empty-state"><div class="empty-moon"></div><h3>Pick a feeling to begin.</h3><p>Butterflies for romance, Comfort for something gentle, Addictive for one more episode…</p></div>`}
+          ${items.length ? `<div class="poster-grid">${items.map((t) => titleCard(t, { reason: `Matches ${labels.join(" · ")}` })).join("")}</div>` : `<div class="empty-state"><span class="empty-flower">${flowerSVG({ size: 44 })}</span><h3>No stories match that combination.</h3><p>Try one mood at a time - the catalogue is small and honest, so empty is a real answer.</p></div>`}
+          ${moodLiveSection(selected)}`
+          : `<div class="empty-state"><span class="empty-flower">${flowerSVG({ size: 44 })}</span><h3>Pick a feeling to begin.</h3><p>Butterflies for romance, Comfort for something gentle, Addictive for one more episode…</p></div>`}
         </div>
       </div>
     </section>`;
@@ -1980,7 +2008,7 @@
   /* -------------------------------------------------------
      Live catalogue search (local Express API from guide.md)
      ------------------------------------------------------- */
-  const LIVE_SECTIONS = [["thai", "Thai"], ["chinese", "Chinese"], ["kdrama", "K-Drama"], ["bl", "BL"], ["books", "Graphic Novels"], ["fiction", "Books"]];
+  const LIVE_SECTIONS = [["thai", "Thai"], ["chinese", "Chinese"], ["kdrama", "K-Drama"], ["japanese", "Japanese"], ["bl", "BL"], ["books", "Graphic Novels"], ["fiction", "Books"]];
   // books.md: MAL handles the categories it supports; the rest stay on AniList or Open Library.
   const BOOK_CATEGORY_OPTIONS = [
     ["", "All books"], ["MANGA", "Manga"], ["MANHWA", "Manhwa"], ["MANHUA", "Manhua"],
@@ -2036,7 +2064,7 @@
       <div class="search-panel live-modal-panel">
         <div class="modal-head">
           <div><h2 class="modal-title" id="live-modal-title">Title</h2><p class="modal-sub" id="live-modal-sub"></p></div>
-          <button class="icon-btn" type="button" data-live-close aria-label="Close">×</button>
+          <button class="icon-btn icon-btn--cream" type="button" data-live-close aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
         </div>
         <div class="modal-body" id="live-modal-body"></div>
       </div>
@@ -2081,7 +2109,7 @@
         <p class="live-overview">${esc(d.overview || "No description available.")}</p>
         ${facts ? `<p class="fine">${esc(facts)}</p>` : ""}
         ${people.length ? `<p class="fine">${d.mediaType === "book" ? "Creators" : "Cast"}: ${esc(people.join(", "))}</p>` : ""}
-        ${d.trailer ? `<a class="section-link" href="${esc(d.trailer)}" target="_blank" rel="noopener noreferrer">Watch trailer ↗</a>` : ""}`;
+        ${d.trailer ? `<a class="section-link" href="${esc(d.trailer)}" target="_blank" rel="noopener noreferrer">Watch trailer</a>` : ""}`;
     } catch (err) {
       sub.textContent = "";
       body.innerHTML = `<p class="notice">Could not load the details. Check your connection and try again.</p>`;
@@ -2090,8 +2118,8 @@
 
   /* Full page for a live book - the same layout as the title pages. */
   function pageBookDetail(key) {
-    return `<div class="container" style="padding-top:34px;padding-bottom:70px" data-book-page="${esc(key)}">
-      <a class="chip" href="#/reading-room">← Books</a>
+    return `<div class="container" style="padding-top:calc(var(--header-h) + 16px);padding-bottom:70px" data-book-page="${esc(key)}">
+      <a class="chip" href="#/reading-room">Books</a>
       <div data-book-page-body>
         <div class="skeleton skeleton-line w-60" style="margin-top:26px"></div>
         <div class="skeleton skeleton-line"></div>
@@ -2117,14 +2145,14 @@
       save(LS.prefs, prefs);
       const facts = [
         d.year && `Published ${d.year}`,
-        d.rating && `★ ${Number(d.rating).toFixed(1)}`,
+        d.rating && `Rated ${Number(d.rating).toFixed(1)}/10`,
         d.chapters && `${d.chapters} chapters`,
         d.volumes && `${d.volumes} volumes`
       ].filter(Boolean);
-      body.innerHTML = `<header class="detail-hero" style="--detail-accent:#C49A78;margin-top:18px">
+      body.innerHTML = `<header class="detail-hero" style="--detail-accent:#FAEDAA;margin-top:18px">
         ${d.image ? `<img class="detail-backdrop" src="${esc(d.image)}" alt="" aria-hidden="true" onerror="this.remove()">` : ""}
         <div class="detail-cover">
-          <div class="cover cover--photo cover--lg" style="--c1:#211D16;--c2:#443A29;--ca:#B99A60">
+          <div class="cover cover--photo cover--lg" style="--c1:#FAEDAA;--ca:#2E4A36">
             <img class="cover-img" src="${d.image ? esc(d.image) : DEFAULT_IMAGE}" alt="${esc(d.title)}" onerror="this.onerror=null;this.src='${DEFAULT_IMAGE}'">
           </div>
         </div>
@@ -2154,8 +2182,8 @@
           if (list.length) {
             similar.innerHTML = `<section class="section section--line" style="padding-left:0;padding-right:0">
               <div class="section-head"><div class="section-head-copy">
-                <p class="eyebrow">More like this</p>
-                <h2 class="section-title">Similar books.</h2>
+                
+<h2 class="section-title">Similar books.</h2>
                 <p class="section-sub">Matched on ${esc(genre)}.</p>
               </div></div>
               <div class="book-grid">${list.map(malBookCard).join("")}</div>
@@ -2165,7 +2193,7 @@
       }
     } catch (err) {
       body.innerHTML = `<div class="empty-state" style="margin-top:26px">
-        <div class="empty-moon"></div>
+        <span class="empty-flower">${flowerSVG({ size: 44 })}</span>
         <h3>That book could not be opened.</h3>
         <p>Check your connection, or go back to the shelf and try another one.</p>
         <a class="btn btn-ghost btn-sm" href="#/reading-room">Back to books</a>
@@ -2196,7 +2224,9 @@
     if (!sel || !panel) return;
     const current = sel.value;
     const options = [...sel.options].map((o) => ({ value: o.value, label: o.textContent }));
-    panel.innerHTML = options.map((o) => `<button type="button" class="genre-picker-option ${o.value === current ? "is-active" : ""}" role="option" aria-selected="${o.value === current}" data-genre-value="${esc(o.value)}">${esc(o.label)}</button>`).join("");
+    panel.innerHTML = `<div class="sheet-handle" aria-hidden="true"></div>
+      <h2 class="sheet-title">Genre</h2>
+      <div class="sheet-pills">${options.map((o) => `<button type="button" class="pill ${o.value === current ? "is-active" : ""}" role="option" aria-selected="${o.value === current}" data-genre-value="${esc(o.value)}">${o.value === current ? tick(12) : ""}${esc(o.label)}</button>`).join("")}</div>`;
     if (label) label.textContent = options.find((o) => o.value === current)?.label || "All genres";
   }
 
@@ -2225,53 +2255,58 @@
     return true;
   }
 
+  const LIVE_SECTION_TILE = { thai: "#FAEDAA", chinese: "#D3E3BC", kdrama: "#F6CED8", japanese: "#C6DEEF", bl: "#C6DEEF", books: "#FAEDAA", fiction: "#FAEDAA" };
+
   function pageLiveSearch(params) {
     const requested = params.get("section");
     const initial = LIVE_SECTIONS.some(([id]) => id === requested) ? requested : "thai";
     const initialQuery = params.get("q") || "";
     const addTo = params.get("addTo") || "";
     const addColl = addTo ? (prefs.customCollections || []).find((c) => c.id === addTo) : null;
-    return `<div class="page-head">
+    return `<header class="live-head">
       <div class="container">
-        <p class="eyebrow">LIVE CATALOGUE</p>
-        <h1>Beyond the curated shelf.</h1>
-        <p class="lede">Search the live catalogue across dramas, films and books.</p>
+        <h1>Discover</h1>
       </div>
-    </div>
-    <section class="section" style="padding-top:0">
+    </header>
+    <section class="section section--tight">
       <div class="container" id="live-app" data-section="${initial}" data-add-to="${addColl ? esc(addColl.id) : ""}">
+        <div class="search-pill" role="search">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+          <input id="live-q" type="search" placeholder="Search a title..." aria-label="Search the live catalogue" autocomplete="off" value="${esc(initialQuery)}">
+          <button class="icon-btn icon-btn--moss" type="button" data-live-search aria-label="Search">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+          </button>
+        </div>
         ${addColl ? `<div class="live-addto">
           <span>Adding to <strong>${esc(addColl.name)}</strong> - tap + on any result.</span>
-          <a class="section-link" href="#/collection/${addColl.id}">Done →</a>
+          <a class="section-link" href="#/collection/${addColl.id}">Done${chevron(14)}</a>
         </div>` : ""}
-        <div class="tabs" role="group" aria-label="Live sections">
-          ${LIVE_SECTIONS.map(([id, label]) => `<button class="tab ${id === initial ? "is-active" : ""}" type="button" data-live-section="${id}" aria-pressed="${id === initial}">${label}</button>`).join("")}
+        <div class="pill-row section-tabs" role="group" aria-label="Live sections">
+          ${LIVE_SECTIONS.map(([id, label]) => `<button class="pill ${id === initial ? "is-active" : ""}" type="button" data-live-section="${id}" aria-pressed="${id === initial}" style="--tab:${LIVE_SECTION_TILE[id] || "#D3E3BC"}">${label}</button>`).join("")}
         </div>
-        <div class="live-search-row">
-          <div class="scan-search" style="flex:1 1 380px">
-            <input class="input" id="live-q" type="search" placeholder="Search a title..." aria-label="Search the live catalogue" autocomplete="off" value="${esc(initialQuery)}">
-            <button class="btn btn-solid btn-sm" type="button" data-live-search>Search</button>
-          </div>
-          <div class="field" style="flex:0 1 220px">
+        <div class="live-filter-row">
+          <div class="field">
             <label for="live-genre">Genre</label>
             <div class="genre-picker" data-genre-picker>
               <select class="genre-native" id="live-genre" tabindex="-1" aria-hidden="true"><option value="">All genres</option></select>
               <button type="button" class="genre-picker-btn" data-action="toggle-genre-picker" aria-haspopup="listbox" aria-expanded="false">
                 <span data-genre-picker-label>All genres</span>
-                <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 9 6 6 6-6"/></svg>
+                <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
               </button>
-              <div class="genre-picker-panel" data-genre-picker-panel role="listbox" aria-label="Genres" hidden></div>
+              <div class="genre-picker-panel sheet" data-genre-picker-panel role="listbox" aria-label="Genres" hidden>
+                <div class="sheet-handle" aria-hidden="true"></div>
+              </div>
             </div>
           </div>
-          <div class="field" id="live-category-field" style="flex:0 1 200px" ${initial === "books" ? "" : "hidden"}>
+          <div class="field" id="live-category-field" ${initial === "books" ? "" : "hidden"}>
             <label for="live-category">Category</label>
             <select class="select" id="live-category">${BOOK_CATEGORY_OPTIONS.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select>
           </div>
         </div>
-        <p class="fine" id="live-status" role="status" aria-live="polite" style="margin-top:12px"></p>
+        <p class="fine" id="live-status" role="status" aria-live="polite"></p>
         <div id="live-results"></div>
         <div class="pager" id="live-pager" hidden>
-          <button class="btn btn-ghost btn-sm" type="button" data-live-more>Load more</button>
+          <button class="btn btn-ghost" type="button" data-live-more>Load more</button>
         </div>
       </div>
     </section>
@@ -2281,7 +2316,7 @@
   function initLiveSearch() {
     const root = document.getElementById("live-app");
     if (!root) return;
-    const state = { section: root.dataset.section || "thai", q: "", genre: "", category: "", page: 1, totalPages: 0, nextPage: null, bookCursor: null, visible: 100, results: [], saved: new Set(), added: new Set(), addTo: root.dataset.addTo || "", loading: false };
+    const state = { section: root.dataset.section || "thai", q: "", genre: "", category: "", page: 1, totalPages: 0, nextPage: null, bookCursor: null, visible: 100, results: [], saved: new Set(), added: new Set(), addTo: root.dataset.addTo || "", loading: false, run: 0 };
     const statusEl = document.getElementById("live-status");
     const resultsEl = document.getElementById("live-results");
     const pager = document.getElementById("live-pager");
@@ -2340,14 +2375,16 @@
     function cardHTML(item, i) {
       const poster = `<img src="${item.image ? esc(item.image) : DEFAULT_IMAGE}" alt="" loading="lazy" onerror="this.onerror=null;this.src='${DEFAULT_IMAGE}'">`;
       return `<article class="live-card" data-key="${esc(item.key)}">
-        ${item.mediaType === "book"
-          ? `<a class="live-poster" href="#/book/${esc(item.key)}" aria-label="Open ${esc(item.title)}">${poster}</a>`
-          : `<button class="live-poster" type="button" data-live-open="${i}" aria-label="Open ${esc(item.title)}">${poster}</button>`}
+        <div class="live-poster-wrap">
+          ${item.mediaType === "book"
+            ? `<a class="live-poster" href="#/book/${esc(item.key)}" aria-label="Open ${esc(item.title)}">${poster}</a>`
+            : `<button class="live-poster" type="button" data-live-open="${i}" aria-label="Open ${esc(item.title)}">${poster}</button>`}
+          ${state.addTo ? `<button class="live-add${state.added.has(item.key) ? " is-added" : ""}" type="button" data-live-add="${i}" aria-pressed="${state.added.has(item.key)}" aria-label="${state.added.has(item.key) ? "Added to collection" : "Add to collection"}">${state.added.has(item.key) ? tick(14) : `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`}</button>` : ""}
+        </div>
         <div class="live-card-body">
           <h3 class="live-card-title">${esc(item.title)}</h3>
           <p class="live-card-meta">${esc(item.year || "")}${item.mediaType ? ` · ${esc(item.mediaType === "book" ? "Book" : item.mediaType === "tv" ? "Series" : "Film")}` : ""}</p>
-          <button class="book-save${state.saved.has(item.key) ? " is-saved" : ""}" type="button" data-live-save="${i}" aria-pressed="${state.saved.has(item.key)}">${state.saved.has(item.key) ? "On your list" : "Save"}</button>
-          ${state.addTo ? `<button class="live-add${state.added.has(item.key) ? " is-added" : ""}" type="button" data-live-add="${i}" aria-pressed="${state.added.has(item.key)}" aria-label="${state.added.has(item.key) ? "Added to collection" : "Add to collection"}">${state.added.has(item.key) ? "✓" : "+"}</button>` : ""}
+          <button class="book-save${state.saved.has(item.key) ? " is-saved" : ""}" type="button" data-live-save="${i}" aria-pressed="${state.saved.has(item.key)}">${state.saved.has(item.key) ? `${tick(12)}On your list` : "Save"}</button>
         </div>
       </article>`;
     }
@@ -2378,28 +2415,31 @@
     }
 
     async function search() {
-      if (state.loading) return;
+      const append = state.page > 1;
+      if (append && state.loading) return;   // no double "Load more"
+      const run = ++state.run;               // only the newest search may draw
       state.loading = true;
       setStatus("Loading…");
-      const append = state.page > 1;
-      if (!append) resultsEl.innerHTML = `<div class="live-loading">${Array.from({ length: 6 }, () => '<div class="skeleton" style="aspect-ratio:2/3;border-radius:11px"></div>').join("")}</div>`;
+      if (!append) resultsEl.innerHTML = `<div class="live-loading">${Array.from({ length: 6 }, () => '<div class="skeleton" style="aspect-ratio:2/3;border-radius:14px"></div>').join("")}</div>`;
       try {
         const isBooks = state.section === "books";
         const isFiction = state.section === "fiction";
         let source = isBooks ? bookSource() : "library";
         let data;
         if (isFiction) {
-          const res = await fetch(`${LIVE_API}/api/hardcover?page=${state.page}&genre=${encodeURIComponent(state.genre)}`, { signal: AbortSignal.timeout(60000) });
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          data = await res.json();
+          data = await api(`/api/hardcover?page=${state.page}&genre=${encodeURIComponent(state.genre)}&q=${encodeURIComponent(state.q)}`);
           source = "hardcover";
+        } else if (isBooks && state.q) {
+          data = await api(`/api/book-search?category=${encodeURIComponent(state.category)}&genre=${encodeURIComponent(state.genre)}&q=${encodeURIComponent(state.q)}&page=${state.page}`);
+          source = "search";
         } else if (isBooks) {
-          const result = await fetchBookPage({ category: state.category, genre: state.genre, q: state.q, page: state.page, cursor: state.bookCursor });
+          const result = await fetchBookPage({ category: state.category, genre: state.genre, page: state.page, cursor: state.bookCursor });
           source = result.source;
           data = result.data;
         } else {
           data = await api(`/api/search?section=${encodeURIComponent(state.section)}&q=${encodeURIComponent(state.q)}&genre=${encodeURIComponent(state.genre)}&page=${state.page}`);
         }
+        if (run !== state.run) return;       // an older answer arrived late
         const list = data.results || [];
         // Make every show/film openable as a full title page.
         list.forEach((it) => {
@@ -2424,12 +2464,16 @@
           pager.hidden = state.page >= state.totalPages;
         }
       } catch (err) {
+        if (run !== state.run) return;
         if (!append) state.results = [];
-        resultsEl.innerHTML = "";
+        resultsEl.innerHTML = `<div class="error-pane">
+          <p>Couldn't load the live catalogue. Check your connection and try again.</p>
+          <button class="btn btn-ghost btn-sm" type="button" data-live-search>Try again</button>
+        </div>`;
         pager.hidden = true;
-        setStatus("Couldn't load the live catalogue. Check your connection and try again.");
+        setStatus("");
       } finally {
-        state.loading = false;
+        if (run === state.run) state.loading = false;
       }
     }
 
@@ -2442,7 +2486,7 @@
     const resetPaging = () => { state.page = 1; state.nextPage = null; state.bookCursor = null; state.visible = 100; };
     qInput.addEventListener("input", () => {
       clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(() => { state.q = qInput.value.trim(); resetPaging(); state.results = []; search(); }, 200);
+      debounceTimer = setTimeout(() => { state.q = qInput.value.trim(); resetPaging(); state.results = []; search(); }, 400);
     });
     if (genreEl) {
       genreEl.addEventListener("change", () => {
@@ -2473,6 +2517,7 @@
         const panel = $("[data-genre-picker-panel]");
         if (panel) panel.hidden = true;
         $('[data-action="toggle-genre-picker"]')?.setAttribute("aria-expanded", "false");
+        dropTo(statusEl);
         return;
       }
       if (e.target.closest('[data-action="toggle-genre-picker"]')) {
@@ -2511,8 +2556,8 @@
       }
       if (e.target.closest("[data-live-search]")) { state.q = qInput.value.trim(); resetPaging(); state.results = []; search(); return; }
       if (e.target.closest("[data-live-more]")) {
-        if (state.section === "books" && bookSource() === "anilist") {
-          if (!state.q && state.visible < state.results.length) {
+        if (state.section === "books" && !state.q && bookSource() === "anilist") {
+          if (state.visible < state.results.length) {
             state.visible += 100;
             renderResults();
             pager.hidden = !(state.visible < state.results.length) && !state.nextPage;
@@ -2546,12 +2591,19 @@
         const item = state.results[Number(saveBtn.dataset.liveSave)];
         if (!item) return;
         try {
-          if (state.saved.has(item.key)) {
+          const wasSaved = state.saved.has(item.key);
+          if (wasSaved) {
             await api(`/api/saved/${encodeURIComponent(item.key)}`, { method: "DELETE" });
             state.saved.delete(item.key);
           } else {
             await api("/api/saved", { method: "POST", body: JSON.stringify({ itemKey: item.key, title: item.title, image: item.image, section: state.section }) });
             state.saved.add(item.key);
+          }
+          if (item.mediaType === "book") {
+            prefs.liveSaved = prefs.liveSaved || {};
+            if (wasSaved) delete prefs.liveSaved[item.key];
+            else prefs.liveSaved[item.key] = { key: item.key, title: item.title, image: item.image || "", year: item.year || null, mediaType: "book" };
+            save(LS.prefs, prefs);
           }
           renderResults();
         } catch (err) { setStatus("Could not reach the local API to save that title."); }
@@ -2832,7 +2884,7 @@
     if (!tmdbId) return "";
     const type = item.tmdbType || (item.type === "movie" ? "movie" : "tv");
     return `<section class="panel" data-tmdb-info data-tmdb-id="${esc(tmdbId)}" data-tmdb-type="${esc(type)}" aria-labelledby="tmdb-h">
-      <div class="panel-head"><h2 class="panel-title" id="tmdb-h">Release &amp; status</h2><span class="badge badge--soft">Live</span></div>
+      <div class="panel-head"><h2 class="panel-title" id="tmdb-h">Release and status</h2><span class="badge badge--soft">Live</span></div>
       <p class="panel-sub">Season, episode and status information.</p>
       <div class="tmdb-info-body"><p class="fine">Loading the latest release information…</p></div>
     </section>`;
@@ -2861,8 +2913,8 @@
       ${showOverview ? `<p class="tmdb-overview"><span class="fine">About this show</span> ${esc(d.overview)}</p>` : ""}
       ${d.voteAverage ? `<p class="fine">Audience rating: ${Number(d.voteAverage).toFixed(1)}/10${d.voteCount ? ` from ${Number(d.voteCount).toLocaleString()} votes` : ""}</p>` : ""}
       <div class="availability-foot">
-        <a class="section-link" href="https://www.themoviedb.org/${d.mediaType === "movie" ? "movie" : "tv"}/${esc(String(d.tmdbId))}" target="_blank" rel="noopener noreferrer">View source ↗</a>
-        ${d.trailer ? `<a class="section-link" href="${esc(d.trailer)}" target="_blank" rel="noopener noreferrer">Watch trailer ↗</a>` : ""}
+        <a class="section-link" href="https://www.themoviedb.org/${d.mediaType === "movie" ? "movie" : "tv"}/${esc(String(d.tmdbId))}" target="_blank" rel="noopener noreferrer">View source</a>
+        ${d.trailer ? `<a class="section-link" href="${esc(d.trailer)}" target="_blank" rel="noopener noreferrer">Watch trailer</a>` : ""}
       </div>`;
   }
 
@@ -2903,29 +2955,31 @@
     const genre = String(name || "").trim();
     if (!genre) return pageNotFound("That genre does not exist.");
     const local = TITLES.filter((t) => (t.genres || []).some((g) => g.toLowerCase() === genre.toLowerCase()));
-    return `<div class="page-head page-head--universe" style="--uni-accent:#C49A78">
-      <div class="container">
-        <p class="eyebrow">GENRE · ${esc(genre.toUpperCase())}</p>
-        <h1>${esc(genre)} stories, from the catalogue and beyond.</h1>
-        <p class="lede">Matching titles in Show Stopper come first. Below them, the live catalogue adds every other ${esc(genre)} show it can find, on demand.</p>
-        <div class="active-filters" style="margin-top:20px;margin-bottom:0">
-          <a class="chip" href="#/discover?genre=${enc(genre)}">Filter the local catalogue</a>
-          <a class="chip" href="#/live">Open live search</a>
+    return `<header class="universe-block universe-block--slim" style="--uni-accent:#D3E3BC">
+      <div class="container universe-block-inner">
+        <div class="universe-block-copy">
+          <h1>${esc(genre)}</h1>
+          <p>Stories from the catalogue and beyond.</p>
         </div>
+        <span class="universe-motif" aria-hidden="true">${flowerSVG({ size: 44 })}</span>
       </div>
-    </div>
+      <div class="container pill-row">
+        <a class="chip" href="#/discover?genre=${enc(genre)}">Filter the local catalogue</a>
+        <a class="chip" href="#/live">Open live search</a>
+      </div>
+    </header>
     <section class="section" aria-labelledby="genre-local">
       <div class="container">
-        <div class="section-head"><div class="section-head-copy"><p class="eyebrow">In Show Stopper</p><h2 class="section-title" id="genre-local">${local.length ? `${local.length} ${local.length === 1 ? "story" : "stories"} in the catalogue` : "Nothing in the catalogue yet"}</h2><p class="section-sub">Curated entries with full detail pages.</p></div></div>
+        <div class="section-head"><div class="section-head-copy"><h2 class="section-title" id="genre-local">${local.length ? `${local.length} ${local.length === 1 ? "story" : "stories"} in the catalogue` : "Nothing in the catalogue yet"}</h2><p class="section-sub">Curated entries with full detail pages.</p></div></div>
         ${local.length ? `<div class="poster-grid">${local.map((t) => titleCard(t)).join("")}</div>` : `<p class="fine">No local titles carry the ${esc(genre)} genre yet. The live shelf below may have more.</p>`}
       </div>
     </section>
     <section class="section section--line" data-genre-live data-genre="${esc(genre)}">
       <div class="container">
-        <div class="section-head"><div class="section-head-copy"><p class="eyebrow">From the live catalogue</p><h2 class="section-title">More ${esc(genre)} on the live catalogue</h2><p class="section-sub">Loaded on demand. Open a card to add it to Show Stopper and see its release status.</p></div></div>
-        <p class="fine" data-genre-status>The live shelf needs the local API server.</p>
-        <div class="live-grid" data-genre-results></div>
-        <div class="pager" data-genre-pager hidden><button class="btn btn-ghost btn-sm" type="button" data-genre-more>Load more →</button></div>
+        <div class="section-head"><div class="section-head-copy"><h2 class="section-title">More ${esc(genre)} on the live catalogue</h2><p class="section-sub">Loaded on demand. Open a card to add it to Show Stopper and see its release status.</p></div></div>
+        <p class="fine" data-genre-status>More stories can't load right now.</p>
+        <div class="live-grid" id="genre-results" data-genre-results></div>
+        <div class="pager" data-genre-pager hidden><button class="btn btn-ghost btn-sm" type="button" data-genre-more>Load more</button></div>
       </div>
     </section>`;
   }
@@ -3016,7 +3070,7 @@
     const title = rec.title || (rec.genres || [])[0] || "Untitled";
     const fallback = genreDefaultImage(rec.genres);
     return `<button class="title-card title-card--button" type="button" data-action="open-tmdb-record" data-key="${esc(key)}">
-      <div class="cover cover--photo" style="--c1:#1D1E28;--c2:#171820;--ca:#C49A78">
+      <div class="cover cover--photo" style="--c1:#C6DEEF;--ca:#2E4A36">
         <img class="cover-img" src="${rec.poster ? esc(rec.poster) : fallback}" alt="" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${fallback}'">
         <div class="cover-top"><span class="cover-type">${rec.mediaType === "tv" ? "Series" : "Film"}</span>${(rec.sections || []).includes("bl") ? `<span class="cover-mark cover-mark--bl">BL</span>` : ""}</div>
         <div class="cover-bottom"><p class="cover-title">${esc(title)}</p><p class="cover-meta">${esc([rec.year, (rec.genres || [])[0]].filter(Boolean).join(" · "))}</p></div>
@@ -3029,22 +3083,11 @@
     </button>`;
   }
 
-  // Each genre gets its own colour family, derived from its name.
-  const GENRE_PALETTES = [
-    ["#3B2A4D", "#8E5F86", "#E7B9D6"],
-    ["#1F3440", "#3E7C8C", "#A9E0E7"],
-    ["#3D2A22", "#9A5F3E", "#F3CBA6"],
-    ["#22351F", "#5F8C46", "#CBE7A9"],
-    ["#2A2A3D", "#5A5F9A", "#C7CBF3"],
-    ["#3D2229", "#9A3E5A", "#F3B9C6"],
-    ["#33291D", "#8C6F3E", "#E7D3A9"],
-    ["#1D2F33", "#3E7C73", "#A9E7D9"]
-  ];
+  // Flat baby colours, rotating blush, sky, butter, pistachio.
+  const GENRE_PALETTES = ["#F6CED8", "#C6DEEF", "#FAEDAA", "#D3E3BC"];
   function genreStyle(name) {
-    const [a, b, c] = GENRE_PALETTES[hash(name || "stories") % GENRE_PALETTES.length];
-    return `--genre-a:${a};--genre-b:${b};--genre-accent:${c}`;
+    return `--genre-bg:${GENRE_PALETTES[hash(name || "stories") % GENRE_PALETTES.length]}`;
   }
-  const genreGlyph = (name) => `<span class="genre-tile-glyph" aria-hidden="true">${esc(String(name || "·").trim().charAt(0).toUpperCase())}</span>`;
 
   function keywordTermsFor(key) {
     const all = window.AFTERGLOW_KEYWORDS || {};
@@ -3088,13 +3131,18 @@
       if (!filteredEl) return;
       filteredEl.hidden = false;
       filteredEl.innerHTML = `<div class="results-head">
-          <p class="results-count">Filtered by <strong>${esc(term)}</strong></p>
-          <button class="text-btn" type="button" data-clear-keyword>Clear filter</button>
+          <h2 class="filter-title">${esc(term)}</h2>
+          <div class="results-actions">
+            <span class="results-count">${entries.length} ${entries.length === 1 ? "story" : "stories"}</span>
+            <button class="btn btn-quiet btn-sm" type="button" data-clear-keyword>Clear
+              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
         </div>
         <p class="fine">${esc(meta || "")}</p>
         ${entries.length
           ? `<div class="poster-grid">${entries.map(renderEntry).join("")}</div>`
-          : `<div class="empty-state"><div class="empty-moon"></div><h3>No matches in this filter.</h3><p>Try another keyword or clear the filter to see the full shelf.</p></div>`}`;
+          : `<div class="empty-state"><span class="empty-flower">${flowerSVG({ size: 44 })}</span><h3>No matches in this filter.</h3><p>Try another keyword or clear the filter to see the full shelf.</p></div>`}`;
     };
 
     const applyTermFilter = async (term) => {
@@ -3104,7 +3152,9 @@
       root.querySelectorAll("[data-keyword-term]").forEach((chip) => chip.classList.toggle("is-active", chip.dataset.keywordTerm === term));
       if (filteredEl) {
         filteredEl.hidden = false;
-        filteredEl.innerHTML = `<div class="results-head"><p class="results-count">Filtered by <strong>${esc(term)}</strong></p><button class="text-btn" type="button" data-clear-keyword>Clear filter</button></div><p class="fine">Searching…</p>`;
+        filteredEl.innerHTML = `<div class="results-head"><h2 class="filter-title">${esc(term)}</h2><div class="results-actions"><button class="btn btn-quiet btn-sm" type="button" data-clear-keyword>Clear
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button></div></div><p class="fine">Searching…</p>`;
       }
       try {
         const res = await fetch(`${LIVE_API}/api/universe/${encodeURIComponent(key)}/filter?term=${encodeURIComponent(term)}&limit=600`, { signal: AbortSignal.timeout(180000) });
@@ -3166,11 +3216,42 @@
       const list = genreLists[index] ? genreLists[index].items : [];
       const cap = 120;
       rail.innerHTML = (full ? list : list.slice(0, cap)).map(renderEntry).join("") +
-        (!full && list.length > cap ? `<button class="grid-more" type="button">Show all ${list.length} →</button>` : "");
+        (!full && list.length > cap ? `<button class="grid-more" type="button">Show all ${list.length}</button>` : "");
       rail.querySelector(".grid-more")?.addEventListener("click", () => {
         rail.innerHTML = list.map(renderEntry).join("");
       });
       section.dataset.filled = "1";
+    };
+
+    let showAllGenres = false;
+    const paintGenres = () => {
+      if (!genresEl) return;
+      const list = showAllGenres ? genreLists : genreLists.slice(0, 6);
+      genresEl.innerHTML = list.map((g) => {
+        const index = genreLists.indexOf(g);
+        return `<button class="genre-tile ${activeGenre === g.genre ? "is-active" : ""}" type="button" data-genre-jump="${index}" style="${genreStyle(g.genre)}">
+          <span class="genre-tile-name">${esc(g.genre)}${activeGenre === g.genre ? tick(14) : ""}</span>
+          <span class="genre-tile-count">${g.items.length} ${g.items.length === 1 ? "story" : "stories"}</span>
+        </button>`;
+      }).join("") + (genreLists.length > 6 ? `<button class="btn btn-quiet genre-more" type="button" data-genre-more>${showAllGenres ? "Fewer genres" : "More genres"}</button>` : "");
+      genresEl.querySelectorAll("[data-genre-jump]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const index = Number(btn.dataset.genreJump);
+          const g = genreLists[index];
+          if (!g) return;
+          if (activeGenre === g.genre) { clearTermFilter(); dropTo(genresEl); return; }
+          activeGenre = g.genre;
+          if (index >= 6) showAllGenres = true;
+          paintGenres();
+          sectionsEl.hidden = true;
+          renderFiltered(g.genre, g.items, `${g.items.length} ${g.items.length === 1 ? "story" : "stories"} · newest first`);
+          dropTo(filteredEl);
+        });
+      });
+      genresEl.querySelector("[data-genre-more]")?.addEventListener("click", () => {
+        showAllGenres = !showAllGenres;
+        paintGenres();
+      });
     };
 
     const renderSections = (entries) => {
@@ -3186,23 +3267,17 @@
       genreLists = [...byGenre.entries()]
         .sort((a, b) => b[1].length - a[1].length)
         .map(([genre, items]) => ({ genre, items }));
-      if (genresEl) {
-        genresEl.hidden = !!activeTerm || !genreLists.length;
-        genresEl.innerHTML = genreLists.map((g, i) => `<button class="genre-tile" type="button" data-genre-jump="${i}" style="${genreStyle(g.genre)}">
-          ${genreGlyph(g.genre)}
-          <span class="genre-tile-name">${esc(g.genre)}</span>
-          <span class="genre-tile-count">${g.items.length} ${g.items.length === 1 ? "story" : "stories"}</span>
-        </button>`).join("");
-      }
+      if (genresEl) genresEl.hidden = !!activeTerm || !genreLists.length;
       // Re-apply the chosen genre after new data or a re-render.
       const activeIndex = activeGenre ? genreLists.findIndex((g) => g.genre === activeGenre) : -1;
       if (activeGenre && activeIndex < 0) {
         activeGenre = "";
         if (filteredEl) { filteredEl.hidden = true; filteredEl.innerHTML = ""; }
       }
+      if (activeIndex >= 6) showAllGenres = true;
+      paintGenres();
       sectionsEl.hidden = !!activeTerm || activeIndex >= 0;
       if (activeIndex >= 0) {
-        genresEl?.querySelector(`[data-genre-jump="${activeIndex}"]`)?.classList.add("is-active");
         renderFiltered(genreLists[activeIndex].genre, genreLists[activeIndex].items, `${genreLists[activeIndex].items.length} ${genreLists[activeIndex].items.length === 1 ? "story" : "stories"} · newest first`);
       }
       sectionsEl.innerHTML = genreLists.map((g, i) => `<section class="universe-genre" data-genre-section="${i}">
@@ -3212,18 +3287,6 @@
         </div>
         <div class="poster-grid" data-genre-rail aria-label="${esc(g.genre)} stories"></div>
       </section>`).join("");
-      genresEl?.querySelectorAll("[data-genre-jump]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const index = Number(btn.dataset.genreJump);
-          const g = genreLists[index];
-          if (!g) return;
-          if (activeGenre === g.genre) { clearTermFilter(); return; }
-          activeGenre = g.genre;
-          genresEl?.querySelectorAll("[data-genre-jump]").forEach((b) => b.classList.toggle("is-active", b === btn));
-          sectionsEl.hidden = true;
-          renderFiltered(g.genre, g.items, `${g.items.length} ${g.items.length === 1 ? "story" : "stories"} · newest first`);
-        });
-      });
       if (sectionsEl.children.length) fillRail(0);
       observer = new IntersectionObserver((rows) => {
         rows.forEach((row) => {
@@ -3270,49 +3333,49 @@
 
   const BOOK_CATEGORIES = {
     all: {
-      label: "All books", accent: "#C6A66B", blurb: "The whole library",
+      label: "All books", accent: "#FAEDAA", blurb: "The whole library",
       title: "Every story on the shelf.",
       desc: "Novels, web novels, webtoons and non-fiction from across the Show Stopper catalogue.",
       match: () => true
     },
     kdrama: {
-      label: "K-Drama Reads", accent: "#C58E9B", blurb: "From webtoon to screen",
+      label: "K-Drama Reads", accent: "#FAEDAA", blurb: "From webtoon to screen",
       title: "Korean stories, on screen and on the page.",
       desc: "Web novels, webtoons and fiction from Korea - plus the non-fiction shelf for understanding the industry.",
       match: (t) => t.country === "South Korea"
     },
     cdrama: {
-      label: "C-Drama Reads", accent: "#7EAA9A", blurb: "Immortal realms and palace intrigue",
+      label: "C-Drama Reads", accent: "#FAEDAA", blurb: "Immortal realms and palace intrigue",
       title: "From palaces to printed pages.",
       desc: "Danmei, wuxia, xianxia and historical fiction from China.",
       match: (t) => t.country === "China"
     },
     thai: {
-      label: "Thai Drama Reads", accent: "#D5A36A", blurb: "Romance, BL and GL",
+      label: "Thai Drama Reads", accent: "#FAEDAA", blurb: "Romance, BL and GL",
       title: "Thai novels and the series they became.",
       desc: "Thai romance, BL and GL source novels, with official English translations where they exist.",
       match: (t) => t.country === "Thailand"
     },
     bl: {
-      label: "BL & Danmei", accent: "#A99ACB", blurb: "The queer romance shelf",
+      label: "BL & Danmei", accent: "#FAEDAA", blurb: "The queer romance shelf",
       title: "Boy's Love.",
       desc: "Boys' Love and Chinese danmei across countries, formats and tones. GL stays distinct from BL.",
       match: (t) => t.bl || (t.genres || []).includes("Danmei")
     },
     adapted: {
-      label: "Adapted for the Screen", accent: "#C6A66B", blurb: "Page to screen",
+      label: "Adapted for the Screen", accent: "#FAEDAA", blurb: "Page to screen",
       title: "Read the original first.",
       desc: "Books with a verified screen relationship in this catalogue.",
       match: (t) => hasAdaptation(t)
     },
     gl: {
-      label: "GL", accent: "#E7B9A6", blurb: "Stories of women loving women",
+      label: "GL", accent: "#FAEDAA", blurb: "Stories of women loving women",
       title: "Girls' love, on the page.",
       desc: "GL is kept distinct from BL while sharing the wider queer-fiction shelf.",
       match: (t) => (t.genres || []).includes("GL")
     },
     mal: {
-      label: "Live Books", accent: "#C6A66B", blurb: "Popular books, live",
+      label: "Live Books", accent: "#FAEDAA", blurb: "Popular books, live",
       title: "Popular books, live.",
       desc: "Manga, manhwa, manhua, light novels, doujinshi and danmei with their covers, genres and synopses, loaded on demand.",
       live: "mal",
@@ -3333,7 +3396,7 @@
           ${(t.genres || []).slice(0, 2).map((g) => `<span class="book-tag">${esc(g)}</span>`).join("")}
           ${hasAdaptation(t) ? `<span class="book-tag book-tag--adapt">Drama adaptation</span>` : ""}
         </div>
-        <button class="book-save${saved ? " is-saved" : ""}" type="button" data-action="toggle-book-save" data-id="${t.id}" aria-pressed="${saved}">${saved ? "On your shelf" : "Save to shelf"}</button>
+        <button class="book-save${saved ? " is-saved" : ""}" type="button" data-action="toggle-book-save" data-id="${t.id}" aria-pressed="${saved}">${saved ? `${tick(12)}On your shelf` : "Save to shelf"}</button>
       </div>
     </article>`;
   }
@@ -3399,7 +3462,7 @@
       .sort((a, b) => a.title.localeCompare(b.title));
     results.innerHTML = list.length
       ? list.map(bookCard).join("")
-      : `<div class="empty-state" style="grid-column:1/-1"><div class="empty-moon"></div><h3>No books match those filters.</h3><p>Try another country, format or a shorter search.</p></div>`;
+      : `<div class="empty-state" style="grid-column:1/-1"><span class="empty-flower">${flowerSVG({ size: 44 })}</span><h3>No books match those filters.</h3><p>Try another country, format or a shorter search.</p></div>`;
     countEl.innerHTML = `<strong>${list.length}</strong> ${list.length === 1 ? "book" : "books"}`;
     chips.innerHTML = Object.entries(filters)
       .map(([k, v]) => `<button class="chip is-active" type="button" data-action="remove-book-filter" data-key="${k}">${esc(bookFilterLabel(k, v))} <span class="chip-x" aria-hidden="true">×</span></button>`)
@@ -3410,7 +3473,6 @@
     const c = BOOK_CATEGORIES[key];
     const n = c.live ? null : TITLES.filter((t) => t.type === "book" && c.match(t)).length;
     return `<a class="genre-tile" href="#/reading-room/${key}" style="${genreStyle(c.label)}">
-      ${genreGlyph(c.label)}
       <span class="genre-tile-name">${esc(c.label)}</span>
       <span class="genre-tile-desc">${esc(c.blurb)}</span>
       <span class="genre-tile-count">${c.live ? "Live from MAL" : `${n} ${n === 1 ? "book" : "books"}`}</span>
@@ -3421,8 +3483,8 @@
     return `<section class="section" aria-labelledby="reading-cats">
       <div class="container">
         <div class="section-head"><div class="section-head-copy">
-          <p class="eyebrow">Browse the Reading Room</p>
-          <h2 class="section-title" id="reading-cats">Pick a country, a format or a feeling.</h2>
+          
+<h2 class="section-title" id="reading-cats">Pick a country, a format or a feeling.</h2>
           <p class="section-sub">The same book can live on several shelves. BL is a cross-cutting shelf, not a country.</p>
         </div></div>
         <div class="genre-grid">${["kdrama", "cdrama", "thai", "bl", "adapted", "gl", "mal"].map(readingCategoryTile).join("")}</div>
@@ -3435,14 +3497,13 @@
      ------------------------------------------------------- */
   function malCoverStyle(item) {
     const pal = COVER_PALETTES.books[hash(item.key) % 3];
-    return `--c1:${pal[0]};--c2:${pal[1]};--ca:${pal[2]};--cb:${pal[3]}`;
+    return `--c1:${pal[0]};--ca:${pal[2]}`;
   }
 
   function malBookCard(item) {
     const photo = item.image || DEFAULT_IMAGE;
     const year = item.year ? String(item.year) : "";
-    const genres = (item.genres || []).slice(0, 3);
-    const synopsis = String(item.overview || "").trim();
+    const genres = (item.genres || []).slice(0, 2);
     const creators = (item.creators || item.authors || []).join(", ");
     return `<article class="book-card book-card--live" data-key="${esc(item.key)}">
       <a class="book-card-cover" href="#/book/${esc(item.key)}" aria-label="Open ${esc(item.title)}">
@@ -3457,13 +3518,12 @@
             <p class="cover-meta">${esc(genres[0] || "Book")}</p>
           </div>
         </div>
-      </button>
+      </a>
       <div class="book-card-body">
-        <p class="book-card-kicker">Book${year ? ` · ${esc(year)}` : ""}</p>
         <h3 class="book-card-title"><a href="#/book/${esc(item.key)}">${esc(item.title)}</a></h3>
         <p class="book-card-author">${esc(creators || "Author not listed")}</p>
         ${genres.length ? `<div class="book-card-tags">${genres.map((g) => `<span class="book-tag">${esc(g)}</span>`).join("")}</div>` : ""}
-        <p class="book-card-desc">${esc(synopsis || "No synopsis yet.")}</p>
+        <button class="book-save" type="button" data-book-save="${esc(item.key)}" data-title="${esc(item.title)}" data-image="${esc(item.image || "")}" aria-pressed="false">Save to shelf</button>
       </div>
     </article>`;
   }
@@ -3474,19 +3534,21 @@
       <div class="container">
         <div class="section-head">
           <div class="section-head-copy">
-            <p class="eyebrow" style="color:#C6A66B">Live bookshelf</p>
             <h2 class="section-title" id="mal-shelf-heading">The shelf keeps growing.</h2>
-            <p class="section-sub">Popular manga, manhwa, manhua, light novels, doujinshi and danmei, loaded on demand - covers, genres and synopses included.</p>
+            <p class="section-sub">Popular manga, manhwa, manhua, light novels, doujinshi and danmei, loaded on demand.</p>
           </div>
           <div class="results-actions">
-            <button class="text-btn" type="button" data-mal-refresh>Refresh the shelf</button>
+            <button class="btn btn-quiet btn-sm" type="button" data-mal-refresh>
+              <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg>
+              Refresh
+            </button>
           </div>
         </div>
         ${chips ? `<div class="tabs mal-cats" role="group" aria-label="Book categories">
           ${BOOK_CATEGORY_OPTIONS.map(([value, label]) => `<button class="tab ${value === "" ? "is-active" : ""}" type="button" data-mal-cat="${value}" aria-pressed="${value === ""}">${label}</button>`).join("")}
         </div>` : ""}
         <p class="fine" data-mal-status role="status" aria-live="polite"></p>
-        <div class="genre-grid" data-mal-genres hidden style="margin-bottom:18px"></div>
+        <div class="genre-grid genre-grid--compact" data-mal-genres hidden style="margin-bottom:18px"></div>
         <div class="genre-active-label" data-mal-genre-label hidden></div>
         <div class="book-grid" data-mal-grid></div>
         <div class="pager" data-mal-pager hidden><button class="btn btn-ghost btn-sm" type="button" data-mal-more>Load more</button></div>
@@ -3497,16 +3559,15 @@
 
   function readingMalPage() {
     const c = BOOK_CATEGORIES.mal;
-    return `<div class="page-head page-head--universe" style="--uni-accent:${c.accent}">
-      <div class="container">
-        <p class="eyebrow">THE READING ROOM · LIVE BOOKS</p>
-        <h1>${esc(c.title)}</h1>
-        <p class="lede">${esc(c.desc)}</p>
-        <div class="active-filters" style="margin-top:20px;margin-bottom:0">
-          <a class="chip" href="#/reading-room">← All books</a>
+    return `<header class="universe-block universe-block--books">
+      <div class="container universe-block-inner">
+        <div class="universe-block-copy">
+          <h1>${esc(c.title)}</h1>
+          <p>${esc(c.desc)}</p>
         </div>
+        <span class="universe-motif" aria-hidden="true">${universeMotif("books")}</span>
       </div>
-    </div>
+    </header>
     ${malShelfSection({ chips: true })}
     ${detailsModalHTML()}`;
   }
@@ -3544,7 +3605,7 @@
         if (genreLabelEl) {
           genreLabelEl.hidden = !state.activeGenre;
           genreLabelEl.innerHTML = state.activeGenre
-            ? `<h2>${esc(state.activeGenre)}</h2><span class="fine">${shown.length} ${shown.length === 1 ? "book" : "books"}</span><button class="text-btn" type="button" data-mal-clear-genre>Clear genre</button>`
+            ? `<h2>${esc(state.activeGenre)}</h2><span class="fine">${shown.length} ${shown.length === 1 ? "book" : "books"}</span><button class="btn btn-quiet btn-sm" type="button" data-mal-clear-genre>Clear genre<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`
             : "";
         }
       }
@@ -3557,7 +3618,6 @@
         const list = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12);
         genresEl.hidden = list.length < 2;
         genresEl.innerHTML = list.map(([g, n]) => `<button class="genre-tile ${state.activeGenre === g ? "is-active" : ""}" type="button" data-mal-genre="${esc(g)}" style="${genreStyle(g)}">
-          ${genreGlyph(g)}
           <span class="genre-tile-name">${esc(g)}</span>
           <span class="genre-tile-count">${n} ${n === 1 ? "book" : "books"}</span>
         </button>`).join("");
@@ -3617,6 +3677,7 @@
         if (genreTile) {
           state.activeGenre = state.activeGenre === genreTile.dataset.malGenre ? "" : genreTile.dataset.malGenre;
           render();
+          if (state.activeGenre) dropTo(genreLabelEl);
           return;
         }
         const chip = e.target.closest("[data-mal-cat]");
@@ -3658,17 +3719,22 @@
      Fiction Books (Hardcover)
      ------------------------------------------------------- */
   function pageFictionBooks() {
-    return `<header class="page-head">
-      <div class="container">
-        <p class="eyebrow">BOOKS</p>
-        <h1>Fiction, from every corner.</h1>
+    return `<header class="universe-block universe-block--books">
+      <div class="container universe-block-inner">
+        <div class="universe-block-copy">
+          <h1>Fiction, from every corner.</h1>
+          <p>Novels and stories from the whole catalogue.</p>
+        </div>
+        <span class="universe-motif" aria-hidden="true">${universeMotif("books")}</span>
       </div>
     </header>
-    <section class="section" style="padding-top:0" aria-label="Fiction books">
+    <section class="section" aria-label="Fiction books">
       <div class="container">
-        <div class="genre-grid" data-fiction-genres hidden style="margin-bottom:22px"></div>
+        <div class="genre-grid genre-grid--compact" data-fiction-genres hidden style="margin-bottom:22px"></div>
         <div class="genre-active-label" data-fiction-label hidden></div>
-        <div class="results-actions" style="margin-bottom:8px"><button class="text-btn" type="button" data-fiction-refresh>Refresh the shelf</button></div>
+        <div class="results-actions" style="margin-bottom:8px"><button class="btn btn-quiet btn-sm" type="button" data-fiction-refresh>
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg>
+          Refresh</button></div>
         <p class="fine" data-fiction-status role="status" aria-live="polite"></p>
         <div class="book-grid" data-fiction-grid></div>
         <div class="pager" data-fiction-pager hidden><button class="btn btn-ghost btn-sm" type="button" data-fiction-more>Load more</button></div>
@@ -3684,6 +3750,11 @@
     const genresEl = document.querySelector("[data-fiction-genres]");
     const labelEl = document.querySelector("[data-fiction-label]");
     const state = { page: 1, totalPages: 0, results: [], loading: false, genre: "", refresh: false };
+    let controller = null;
+
+    const placeholders = () => {
+      grid.innerHTML = `<div class="live-loading">${Array.from({ length: 6 }, () => '<div class="skeleton" style="aspect-ratio:2/3;border-radius:14px"></div>').join("")}</div>`;
+    };
 
     document.querySelector("[data-fiction-refresh]")?.addEventListener("click", () => {
       state.refresh = true;
@@ -3696,7 +3767,8 @@
       if (!labelEl) return;
       labelEl.hidden = !state.genre;
       labelEl.innerHTML = state.genre
-        ? `<h2>${esc(state.genre)}</h2><span class="fine">All ${esc(state.genre)} books, newest first</span><button class="text-btn" type="button" data-fiction-clear>Clear genre</button>`
+        ? `<h2>${esc(state.genre)}</h2><span class="fine">All ${esc(state.genre)} books, newest first</span><button class="btn btn-quiet btn-sm" type="button" data-fiction-clear>Clear genre
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`
         : "";
     }
 
@@ -3719,7 +3791,6 @@
         if (!Array.isArray(list) || !list.length) return;
         genresEl.hidden = false;
         genresEl.innerHTML = list.map((g) => `<button class="genre-tile ${state.genre === g ? "is-active" : ""}" type="button" data-fiction-genre="${esc(g)}" style="${genreStyle(g)}">
-          ${genreGlyph(g)}
           <span class="genre-tile-name">${esc(g)}</span>
           <span class="genre-tile-count">${state.genre === g ? "Showing this genre" : "Browse genre"}</span>
         </button>`).join("");
@@ -3734,15 +3805,24 @@
       state.results = [];
       renderLabel();
       loadGenres();
+      placeholders();
+      if (state.genre) dropTo(labelEl);
       load(false);
     });
 
     async function load(append) {
-      if (state.loading) return;
+      if (!append) {
+        if (controller) controller.abort();
+        controller = new AbortController();
+      }
+      // Cancel the old request when a new genre is tapped; keep a hard timeout.
+      const signal = controller
+        ? (AbortSignal.any ? AbortSignal.any([controller.signal, AbortSignal.timeout(60000)]) : controller.signal)
+        : AbortSignal.timeout(60000);
       state.loading = true;
       status.textContent = "Loading books…";
       try {
-        const res = await fetch(`${LIVE_API}/api/hardcover?page=${state.page}&genre=${encodeURIComponent(state.genre)}${state.refresh ? "&refresh=1" : ""}`, { signal: AbortSignal.timeout(60000) });
+        const res = await fetch(`${LIVE_API}/api/hardcover?page=${state.page}&genre=${encodeURIComponent(state.genre)}${state.refresh ? "&refresh=1" : ""}`, { signal });
         state.refresh = false;
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
@@ -3756,6 +3836,7 @@
           : "No books yet.";
         pager.hidden = state.page >= state.totalPages;
       } catch (err) {
+        if (err.name === "AbortError") return;
         if (!append) { state.results = []; grid.innerHTML = ""; }
         status.textContent = "Books can't load right now. Check your connection and try again.";
         pager.hidden = true;
@@ -3773,38 +3854,40 @@
   }
 
   function readingHeadLanding() {
-    return `<div class="page-head reading-head">
-      <div class="container">
-        <p class="eyebrow">GRAPHIC NOVELS</p>
-        <h1>Every screen story begins somewhere.</h1>
-        <p class="lede">Discover the novels, web stories and worlds behind your favourite dramas - and the books that have nothing to do with a screen at all.</p>
-        
-        <p class="fine" style="margin-top:14px">Find the original story, its editions, and where to read it.</p>
+    return `<header class="universe-block universe-block--books">
+      <div class="container universe-block-inner">
+        <div class="universe-block-copy">
+          <h1>Every screen story begins somewhere.</h1>
+          <p>Discover the novels, web stories and worlds behind your favourite dramas - and the books that have nothing to do with a screen at all.</p>
+        </div>
+        <span class="universe-motif" aria-hidden="true">${universeMotif("books")}</span>
       </div>
-    </div>`;
+    </header>`;
   }
 
   function readingCategoryHead(key) {
     const c = BOOK_CATEGORIES[key];
-    return `<div class="page-head page-head--universe" style="--uni-accent:${c.accent}">
-      <div class="container">
-        <p class="eyebrow">GRAPHIC NOVELS</p>
-        <h1>${esc(c.title)}</h1>
-        <p class="lede">${esc(c.desc)}</p>
-        <div class="active-filters" style="margin-top:20px;margin-bottom:0">
-          <a class="chip" href="#/reading-room">← All books</a>
-          ${Object.entries(BOOK_CATEGORIES).filter(([k]) => k !== "all").map(([k, cat]) => `<a class="chip ${k === key ? "is-active" : ""}" href="#/reading-room/${k}">${esc(cat.label)}</a>`).join("")}
+    return `<header class="universe-block universe-block--books">
+      <div class="container universe-block-inner">
+        <div class="universe-block-copy">
+          <h1>${esc(c.title)}</h1>
+          <p>${esc(c.desc)}</p>
         </div>
+        <span class="universe-motif" aria-hidden="true">${universeMotif("books")}</span>
       </div>
-    </div>`;
+      <div class="container pill-row">
+        <a class="chip" href="#/reading-room">All books</a>
+        ${Object.entries(BOOK_CATEGORIES).filter(([k]) => k !== "all").map(([k, cat]) => `<a class="chip ${k === key ? "is-active" : ""}" href="#/reading-room/${k}">${esc(cat.label)}</a>`).join("")}
+      </div>
+    </header>`;
   }
 
   function bookLibrarySection(title, sub, items) {
     return `<section class="section section--line" id="reading-library" data-book-library>
       <div class="container">
         <div class="section-head"><div class="section-head-copy">
-          <p class="eyebrow">The library</p>
-          <h2 class="section-title">${esc(title)}</h2>
+          
+<h2 class="section-title">${esc(title)}</h2>
           <p class="section-sub">${esc(sub)}</p>
         </div></div>
         ${bookFilterBar(items)}
@@ -3821,8 +3904,8 @@
     return `<section class="section" aria-labelledby="reading-tags">
       <div class="container">
         <div class="section-head"><div class="section-head-copy">
-          <p class="eyebrow">Related reading tags</p>
-          <h2 class="section-title" id="reading-tags">Find the book behind the story.</h2>
+          
+<h2 class="section-title" id="reading-tags">Find the book behind the story.</h2>
           <p class="section-sub">Each tag opens a live book search; the library above stays local.</p>
         </div></div>
         <details class="tag-drawer">
@@ -3840,16 +3923,16 @@
       <div class="container">
         <div class="section-head">
           <div class="section-head-copy">
-            <p class="eyebrow">Reading lists</p>
-            <h2 class="section-title" id="reading-lists">Your own shelves.</h2>
+            
+<h2 class="section-title" id="reading-lists">Your own shelves.</h2>
             <p class="section-sub">${saved.length || custom.length ? "Saved editorial collections and personal lists from My Universe." : "Save a collection or create a personal list in My Universe and it will appear here."}</p>
           </div>
-          <a class="section-link" href="#/my">Open My Universe →</a>
+          <a class="section-link" href="#/my">Open My Universe${chevron(14)}</a>
         </div>
         ${saved.length || custom.length
           ? `<div class="saved-collections">
-              ${saved.map((c) => `<a class="chip" href="#/collection/${c.id}">${esc(c.title)} →</a>`).join("")}
-              ${custom.map((c) => `<a class="chip" href="#/my">${esc(c.name)} · ${c.titleIds.length} →</a>`).join("")}
+              ${saved.map((c) => `<a class="chip" href="#/collection/${c.id}">${esc(c.title)}</a>`).join("")}
+              ${custom.map((c) => `<a class="chip" href="#/my">${esc(c.name)} · ${c.titleIds.length}</a>`).join("")}
             </div>`
           : `<p class="fine">No saved lists yet. Save a collection or create a list and it will appear here.</p>`}
       </div>
@@ -3878,8 +3961,8 @@
       <div class="container">
         <div class="section-head">
           <div class="section-head-copy">
-            <p class="eyebrow">Because you watched</p>
-            <h2 class="section-title" id="reading-recs">Read what you watched.</h2>
+            
+<h2 class="section-title" id="reading-recs">Read what you watched.</h2>
             <p class="section-sub">Original books and similar reads from the stories on your shelf. Rule-based matches, not AI.</p>
           </div>
         </div>
@@ -3894,14 +3977,16 @@
       const shelf = BOOK_SHELVES.find((s) => s.id === parts[1]);
       if (!shelf) return pageNotFound("That reading shelf does not exist.");
       const items = shelf.titleIds.map((id) => byId.get(id)).filter(Boolean);
-      return `<div class="page-head page-head--universe" style="--uni-accent:${shelf.accent}">
-        <div class="container">
-          <p class="eyebrow">THE READING ROOM · READING SHELF</p>
-          <h1>${esc(shelf.title)}</h1>
-          <p class="lede">${esc(shelf.description)}</p>
-          <div class="active-filters" style="margin-top:20px;margin-bottom:0"><a class="chip" href="#/reading-room">← All books</a></div>
+      return `<header class="universe-block universe-block--books">
+        <div class="container universe-block-inner">
+          <div class="universe-block-copy">
+            <h1>${esc(shelf.title)}</h1>
+            <p>${esc(shelf.description)}</p>
+          </div>
+          <span class="universe-motif" aria-hidden="true">${universeMotif("books")}</span>
         </div>
-      </div>
+        <div class="container pill-row"><a class="chip" href="#/reading-room">All books</a></div>
+      </header>
       <section class="section"><div class="container"><div class="book-grid">${items.map(bookCard).join("")}</div></div></section>`;
     }
     const key = BOOK_CATEGORIES[parts[0]] ? parts[0] : "all";
@@ -3915,6 +4000,7 @@
         ${malShelfSection({ chips: true })}
         ${readingRecommendationsSection()}
         ${readingListsSection()}
+        ${readingTagCloud()}
         ${detailsModalHTML()}`;
     }
     return `${readingCategoryHead(key)}
@@ -3925,46 +4011,173 @@
   /* -------------------------------------------------------
      My Universe
      ------------------------------------------------------- */
+  function jamJar(label, count) {
+    const level = Math.min(88, 8 + count * 12);
+    return `<div class="jam-jar">
+      <div class="jar" aria-hidden="true">
+        <span class="jar-lid"></span>
+        <span class="jar-glass"><span class="jar-fill" style="height:${level}%"></span></span>
+      </div>
+      <p class="jar-count">${count}</p>
+      <p class="jar-label">${esc(label)}</p>
+    </div>`;
+  }
+
   function statsHTML(entries) {
     const count = (status) => entries.filter((e) => e.entry.status === status).length;
-    const stats = [
-      ["Watching / reading", count("watching")],
-      ["Completed", count("completed")],
-      ["Plan", count("plan")],
-      ["On hold", count("on-hold")],
-      ["Favourites", entries.filter((e) => e.entry.favourite).length],
-      ["Dropped", count("dropped")],
-      ["Memories", memories.length]
+    const favourites = entries.filter((e) => e.entry.favourite).length;
+    const quiet = [
+      ["Plan", count("plan")], ["On hold", count("on-hold")],
+      ["Dropped", count("dropped")], ["Memories", memories.length]
     ];
-    return `<div class="stats-grid">
-      ${stats.map(([label, value]) => `<div class="stat-card"><p class="stat-value">${value}</p><p class="stat-label">${esc(label)}</p></div>`).join("")}
-    </div>`;
+    return `<div class="jam-grid">
+      ${jamJar("Watching", count("watching"))}
+      ${jamJar("Completed", count("completed"))}
+      ${jamJar("Favourites", favourites)}
+    </div>
+    <p class="quiet-counts">${quiet.map(([label, n]) => `${esc(label)} ${n}`).join(" · ")}</p>`;
   }
 
   function libraryRow(item, entry) {
     const total = progressTotal(item);
     const done = entry.progress || 0;
     return `<article class="library-row">
-      <a href="#/title/${item.id}" aria-hidden="true" tabindex="-1">${coverHTML(item, { small: true })}</a>
+      <a class="library-cover" href="#/title/${item.id}" aria-hidden="true" tabindex="-1">${coverHTML(item, { small: true })}</a>
       <div class="library-info">
         <h3><a href="#/title/${item.id}">${esc(item.title)}</a></h3>
-        <p class="library-meta">${esc([typeLabel(item), item.language, item.year || "Year not listed", item.book ? item.book.status : ""].filter(Boolean).join(" · "))}${entry.startedAt ? ` · Started ${esc(shortDate(entry.startedAt))}` : ""}${entry.completedAt ? ` · Finished ${esc(shortDate(entry.completedAt))}` : ""}</p>
-        <div class="library-controls">
-          <select class="select" data-lib-status data-id="${item.id}" aria-label="Update status for ${esc(item.title)}">
-            ${STATUSES.map((s) => `<option value="${s.id}" ${entry.status === s.id ? "selected" : ""}>${esc(shelfStatusLabel(s.id, item))}</option>`).join("")}
-          </select>
-          ${total ? `<div class="library-progress">
-            <div class="progress-label"><span>${progressUnit(item)} ${done} / ${total}</span><span>${pct(done, total)}%</span></div>
-            <div class="progress-track"><div class="progress-fill" style="width:${pct(done, total)}%"></div></div>
-          </div>` : ""}
+        <button type="button" class="status-pill-btn" data-action="open-status-sheet" data-id="${item.id}">${esc(shelfStatusLabel(entry.status, item))}${chevron(12)}</button>
+        ${total ? `<div class="library-progress">
+          <div class="progress-track"><div class="progress-fill" style="width:${pct(done, total)}%"></div></div>
+          <span class="fine">${progressUnit(item)} ${done} / ${total}</span>
+        </div>` : ""}
+        ${entry.rating ? `<div class="library-flowers" aria-label="Your rating: ${entry.rating} of 5">${starsRow(entry.rating)}</div>` : ""}
+      </div>
+      <button type="button" class="text-btn text-btn--berry" data-action="remove-entry" data-id="${item.id}">Remove</button>
+    </article>`;
+  }
+
+  function folderCard(c, index) {
+    const tile = GENRE_PALETTES[index % GENRE_PALETTES.length];
+    return `<a class="folder-card" href="#/collection/${c.id}" style="--folder:${tile}">
+      <span class="folder-tab" aria-hidden="true"></span>
+      <span class="folder-name">${esc(c.name)}</span>
+      <span class="folder-count">${c.titleIds.length} ${c.titleIds.length === 1 ? "story" : "stories"}</span>
+    </a>`;
+  }
+
+  function localShelfBookCard(id, entry, item) {
+    return `<article class="shelf-book" data-shelf-book data-kind="local" data-key="${esc(id)}">
+      <a class="shelf-book-cover" href="#/title/${esc(id)}" aria-hidden="true" tabindex="-1">${coverHTML(item, { small: true })}</a>
+      <div class="shelf-book-body">
+        <h3 class="shelf-book-title"><a href="#/title/${esc(id)}">${esc(item.title)}</a></h3>
+        <p class="shelf-book-meta">${esc([item.author, item.book?.format].filter(Boolean).join(" · ") || "Book")}</p>
+        <label class="shelf-note-label" for="shelf-note-${esc(id)}">Your note</label>
+        <textarea class="textarea note-lines shelf-note" id="shelf-note-${esc(id)}" data-shelf-note maxlength="500" placeholder="A line for yourself…">${esc(entry.note || "")}</textarea>
+        <div class="shelf-book-actions">
+          <button class="btn btn-solid btn-sm" type="button" data-action="save-shelf-note">Save note</button>
+          <button class="text-btn text-btn--berry" type="button" data-action="remove-shelf-book">Remove</button>
         </div>
       </div>
-      <div class="library-actions">
-        <span class="library-rating" aria-label="${entry.rating ? `Your rating: ${entry.rating} of 5` : "Not rated"}">${entry.rating ? starsRow(entry.rating) : `<button class="text-btn" type="button" data-action="open-rate" data-id="${item.id}">Rate</button>`}</span>
-        <a class="btn btn-quiet btn-sm" href="#/title/${item.id}">Open →</a>
-        <button type="button" class="btn btn-quiet btn-sm" data-action="remove-entry" data-id="${item.id}">Remove</button>
+    </article>`;
+  }
+
+  function liveShelfBookCard(s) {
+    return `<article class="shelf-book" data-shelf-book data-kind="live" data-key="${esc(s.key)}" data-title="${esc(s.title || "")}" data-image="${esc(s.image || "")}" ${s.fromServer ? "" : `data-saved-key="${esc(s.key)}"`}>
+      <a class="shelf-book-cover" href="#/book/${esc(s.key)}" aria-hidden="true" tabindex="-1">
+        <span class="cover cover--photo" style="${malCoverStyle(s)}">
+          <img class="cover-img" src="${esc(s.image || DEFAULT_IMAGE)}" alt="" loading="lazy" onerror="this.onerror=null;this.src='${DEFAULT_IMAGE}'">
+        </span>
+      </a>
+      <div class="shelf-book-body">
+        <h3 class="shelf-book-title"><a href="#/book/${esc(s.key)}">${esc(s.title || "Untitled")}</a></h3>
+        <p class="shelf-book-meta">${esc([s.year ? String(s.year) : "", "Book"].filter(Boolean).join(" · "))}</p>
+        <label class="shelf-note-label" for="shelf-note-live-${hash(s.key)}">Your note</label>
+        <textarea class="textarea note-lines shelf-note" id="shelf-note-live-${hash(s.key)}" data-shelf-note maxlength="500" placeholder="A line for yourself…">${esc(s.note || "")}</textarea>
+        <div class="shelf-book-actions">
+          <button class="btn btn-solid btn-sm" type="button" data-action="save-shelf-note">Save note</button>
+          <button class="text-btn text-btn--berry" type="button" data-action="remove-shelf-book">Remove</button>
+        </div>
       </div>
     </article>`;
+  }
+
+  function pageShelf() {
+    const localBooks = Object.entries(library)
+      .map(([id, entry]) => ({ id, entry, item: byId.get(id) }))
+      .filter((e) => e.item && e.item.type === "book");
+    const liveBooks = Object.values(prefs.liveSaved || {}).filter((s) => s && s.mediaType === "book");
+    const total = localBooks.length + liveBooks.length;
+    return `<header class="page-head">
+      <div class="container">
+        <h1>My shelf</h1>
+        <p class="lede">Every book you have saved, in one place. Write a note on any of them, or remove what you no longer keep.</p>
+      </div>
+    </header>
+    <section class="section section--tight" aria-label="Books on your shelf">
+      <div class="container" data-shelf-app>
+        <div class="shelf-head">
+          <h2 class="section-title">Books you keep</h2>
+          <button class="btn btn-ghost btn-sm" type="button" data-action="toggle-add-book">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            Add book
+          </button>
+        </div>
+        <div class="shelf-add" data-shelf-add hidden>
+          <h2 class="shelf-add-title">Add a book</h2>
+          <div class="search-pill shelf-search" role="search">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+            <input id="shelf-book-search" type="search" placeholder="Search every book in the library…" autocomplete="off" aria-label="Search books">
+          </div>
+          <div class="shelf-add-results" data-shelf-add-results></div>
+        </div>
+        <div class="shelf-list" data-shelf-grid>
+          ${localBooks.map(({ id, entry, item }) => localShelfBookCard(id, entry, item)).join("")}
+          ${liveBooks.map(liveShelfBookCard).join("")}
+        </div>
+        <p class="shelf-empty" data-shelf-empty ${total ? "hidden" : ""}>No books on your shelf yet. Save a book from Books or Discover and it will live here.</p>
+      </div>
+    </section>`;
+  }
+
+  // Search the whole local book catalogue from the Add book panel.
+  function paintShelfBookSearch(query = "") {
+    const box = document.querySelector("[data-shelf-add-results]");
+    if (!box) return;
+    const term = String(query || "").trim();
+    const books = TITLES.filter((t) => t.type === "book" && (!term || matchesQuery(t, term))).slice(0, 24);
+    box.innerHTML = books.length
+      ? books.map((t) => {
+        const on = !!library[t.id];
+        return `<div class="shelf-add-row">
+          <span class="shelf-add-art">${miniArt(t)}</span>
+          <span class="shelf-add-info"><strong>${esc(t.title)}</strong><small>${esc([t.author, t.year].filter(Boolean).join(" · ") || "Book")}</small></span>
+          <button class="shelf-add-plus ${on ? "is-on" : ""}" type="button" data-action="add-shelf-book" data-id="${esc(t.id)}" aria-label="${on ? "Already on your shelf" : `Add ${esc(t.title)}`}" ${on ? "disabled" : ""}>${on ? tick(14) : `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`}</button>
+        </div>`;
+      }).join("")
+      : `<p class="fine">No books match “${esc(term)}”.</p>`;
+  }
+
+  // The saved API is the source of truth for live books, so merge it in.
+  async function initShelf() {
+    const root = document.querySelector("[data-shelf-app]");
+    const grid = root?.querySelector("[data-shelf-grid]");
+    if (!grid) return;
+    try {
+      const headers = { "x-client-id": liveClientId() };
+      if (authToken) headers.Authorization = `Bearer ${authToken}`;
+      const res = await fetch(`${LIVE_API}/api/saved`, { headers, signal: AbortSignal.timeout(15000) });
+      if (!res.ok) return;
+      const list = await res.json();
+      const shown = new Set([...grid.querySelectorAll("[data-saved-key]")].map((el) => el.dataset.savedKey));
+      const extra = (Array.isArray(list) ? list : []).filter((s) =>
+        s && s.itemKey && !shown.has(s.itemKey) &&
+        (s.section === "books" || /^(book:|anilist:|mangabaka:)/.test(String(s.itemKey))));
+      if (!extra.length) return;
+      grid.insertAdjacentHTML("beforeend", extra.map((s) =>
+        liveShelfBookCard({ key: s.itemKey, title: s.title, image: s.image, fromServer: true })).join(""));
+      const empty = root.querySelector("[data-shelf-empty]");
+      if (empty) empty.hidden = true;
+    } catch (err) { /* offline: the local shelf still works */ }
   }
 
   function pageMy(params) {
@@ -3989,58 +4202,63 @@
       ["completed", "Completed"], ["on-hold", "On hold"], ["dropped", "Dropped"], ["favourites", "Favourites"]
     ];
     const savedCollections = prefs.savedCollections.map((id) => COLLECTIONS.find((c) => c.id === id)).filter(Boolean);
+    const name = (currentUser && currentUser.username) || prefs.profile.name || "";
 
     return `<header class="my-head">
       <div class="container">
-        <p class="eyebrow">Your universe</p>
-        <h1 class="display">The stories you keep.</h1>
-        <p class="lede">Your shelf, progress, ratings, notes and memory wall - stored privately in this browser. Nothing is sent anywhere.</p>
+        <div class="name-card">
+          <span class="name-initial" style="${avatarVars(name || "shelf")}" aria-hidden="true">${esc(initials(name) || "·")}</span>
+          <div>
+            <p class="name-card-kicker">Your universe</p>
+            <h1 class="name-card-title">${name ? `${esc(name)}'s shelf` : "Your shelf"}</h1>
+          </div>
+        </div>
         ${statsHTML(entries)}
       </div>
     </header>
 
-    <section class="section" style="padding-top:0" aria-label="Your library">
+    <section class="section" aria-label="Your library">
       <div class="container">
-        <div class="my-section" style="margin-top:0">
-          <h2 class="my-section-title">Memory Wall <a href="#/memory">Open the wall →</a></h2>
-          ${memories.length ? `<div class="memory-preview">${memories.slice(0, 4).map(polaroid).join("")}</div>` : `<p class="fine">No memories pinned yet. Save a scene, a line or a feeling on the <a href="#/memory" style="color:var(--champagne)">Memory Wall</a>.</p>`}
+        <div class="memory-peek">
+          <div class="memory-peek-head">
+            <h2 class="section-title">Memory Wall</h2>
+            <a class="section-link" href="#/memory">Open the wall${chevron(14)}</a>
+          </div>
+          ${memories.length
+            ? `<div class="memory-peek-row">${memories.slice(0, 2).map(polaroid).join("")}</div>`
+            : `<p class="fine">No memories pinned yet. Save a scene, a line or a feeling on the Memory Wall.</p>`}
         </div>
 
-        <div class="tabs" role="group" aria-label="Filter your shelf">
-          ${tabs.map(([id, label]) => `<button type="button" class="tab ${tab === id ? "is-active" : ""}" data-action="my-tab" data-tab="${id}" aria-pressed="${tab === id}">${esc(label)}${counts[id] ? ` · ${counts[id]}` : ""}</button>`).join("")}
+        <div class="pill-row shelf-tabs" role="group" aria-label="Filter your shelf">
+          ${tabs.map(([id, label]) => `<button type="button" class="pill ${tab === id ? "is-active" : ""}" data-action="my-tab" data-tab="${id}" aria-pressed="${tab === id}">${esc(label)}${counts[id] ? ` · ${counts[id]}` : ""}</button>`).join("")}
         </div>
 
         ${entries.length === 0 ? `<div class="empty-state">
-          <div class="empty-moon"></div>
-          <h3>Your shelf is quiet.</h3>
+          <span class="empty-flower">${flowerSVG({ size: 44 })}</span>
+          <h3>Your shelf is empty for now.</h3>
           <p>Add a series, film or book you love - or one you want to start. It will live here with your progress and notes.</p>
-          <a class="btn btn-ghost btn-sm" href="#/discover">Browse the catalogue</a>
+          <a class="btn btn-solid" href="#/discover">Find a story</a>
         </div>` : filtered.length === 0 ? `<div class="empty-state">
-          <div class="empty-moon"></div>
+          <span class="empty-flower">${flowerSVG({ size: 44 })}</span>
           <h3>Nothing in this tab yet.</h3>
           <p>Stories you save with this status will appear here.</p>
         </div>` : `<div class="library-list">${filtered.map(({ item, entry }) => libraryRow(item, entry)).join("")}</div>`}
 
         ${savedCollections.length ? `<div class="my-section">
           <h2 class="my-section-title">Saved collections</h2>
-          <div class="saved-collections">${savedCollections.map((c) => `<a class="chip" href="#/collection/${c.id}">${esc(c.title)} →</a>`).join("")}</div>
+          <div class="saved-collections">${savedCollections.map((c) => `<a class="chip" href="#/collection/${c.id}">${esc(c.title)}</a>`).join("")}</div>
         </div>` : ""}
 
         <div class="my-section">
-          <h2 class="my-section-title">Your collections</h2>
+          <div class="my-section-head">
+            <h2 class="my-section-title">Your collections</h2>
+            <a class="section-link" href="#/collections">All collections${chevron(14)}</a>
+          </div>
           ${prefs.customCollections.length
-            ? prefs.customCollections.map((c) => `<details class="panel" style="margin-bottom:10px">
-                <summary class="text-btn" style="cursor:pointer">${esc(c.name)} · ${c.titleIds.length} ${c.titleIds.length === 1 ? "story" : "stories"}</summary>
-                ${c.description ? `<p class="fine" style="margin-top:8px">${esc(c.description)}</p>` : ""}
-                ${c.titleIds.length
-                  ? `<div class="poster-grid" style="margin-top:12px;grid-template-columns:repeat(auto-fill,minmax(130px,1fr))">${collectionEntries(c).map(collectionEntryCard).join("")}</div>`
-                  : `<p class="shelf-empty" style="margin-top:10px">Empty for now - add a story from its detail page.</p>`}
-                <button type="button" class="btn btn-danger btn-sm" data-action="delete-collection" data-collection="${c.id}"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg> Delete collection</button>
-              </details>`).join("")
+            ? `<div class="folder-grid">${prefs.customCollections.map(folderCard).join("")}</div>`
             : `<p class="shelf-empty">No collections of your own yet - make one to group a mood, a pairing or a rewatch list.</p>`}
           <div class="hero-actions" style="margin-top:12px">
-            <a class="btn btn-ghost btn-sm" href="#/collections?new=1">+ New collection</a>
-            <a class="btn btn-ghost btn-sm" href="#/collections">View collections →</a>
+            <a class="btn btn-solid btn-sm" href="#/collections?new=1">+ New collection</a>
           </div>
         </div>
       </div>
@@ -4134,7 +4352,7 @@
         cells.push(`<button class="calendar-day${isSelected ? " is-selected" : ""}${isToday ? " is-today" : ""}" type="button" data-calendar-day="${iso(date)}" aria-pressed="${isSelected}" aria-label="${date.toDateString()}">${day}</button>`);
       }
       grid.innerHTML = cells.join("");
-      if (title) title.textContent = view.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+      if (title) title.innerHTML = `${view.toLocaleDateString(undefined, { month: "long", year: "numeric" })}${chevron(12)}`;
       if (label) label.textContent = selected.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
     }
 
@@ -4196,75 +4414,80 @@
     render();
   }
 
-  function polaroid(m) {
+  function polaroid(m, index = 0) {
     const item = byId.get(m.titleId);
     if (!item) return "";
-    const theme = coverTheme(item);
     const img = IMAGES[item.id] || {};
     const photo = img.poster || img.cover;
-    return `<figure class="polaroid" style="--pol-accent:${theme.pal[2]};--pol-bg:${theme.pal[1]}">
-      <button type="button" class="polaroid-edit" data-action="edit-memory" data-mem="${esc(m.id)}" aria-label="Edit memory">✎</button>
-      <button type="button" class="polaroid-delete" data-action="delete-memory" data-mem="${esc(m.id)}" aria-label="Delete memory">×</button>
-      <div class="polaroid-art" style="--pol-accent:${theme.pal[2]}">
-        ${photo ? `<img class="polaroid-img" src="${esc(photo)}" alt="" loading="lazy">` : ""}
-        <span class="polaroid-type">${typeLabel(item)}${item.bl ? " · BL" : ""}</span>
-        <span class="polaroid-drama">${esc(item.title)}</span>
+    const tape = ["blush", "sky", "butter"][index % 3];
+    const isNew = m.createdAt && Date.now() - m.createdAt < 5000;
+    return `<figure class="polaroid polaroid--${index % 2 ? "right" : "left"} ${isNew ? "polaroid--new" : ""}" style="--tape-tile:var(--${tape})">
+      <span class="washi washi--${tape}" aria-hidden="true"></span>
+      <div class="polaroid-photo">
+        ${photo ? `<img class="polaroid-img" src="${esc(photo)}" alt="" loading="lazy">` : `<span class="polaroid-fallback">${flowerSVG({ size: 28 })}</span>`}
       </div>
-      <blockquote class="polaroid-note">“${esc(m.note)}”</blockquote>
+      <blockquote class="polaroid-note">${esc(m.note)}</blockquote>
       <figcaption class="polaroid-foot">
-        <span>
-          <span class="polaroid-title">${esc(item.title)}</span>
-          ${m.tag ? `<span class="polaroid-tag">${esc(m.tag)}</span>` : ""}
-        </span>
+        <span class="polaroid-title">${esc(item.title)}</span>
+        ${m.tag ? `<span class="polaroid-tag">${esc(m.tag)}</span>` : ""}
         <span class="polaroid-date">${esc(m.date)}</span>
       </figcaption>
+      <div class="polaroid-actions">
+        <button type="button" class="icon-btn icon-btn--cream" data-action="edit-memory" data-mem="${esc(m.id)}" aria-label="Edit memory">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L20 8l-4-4L4 16Z"/></svg>
+        </button>
+        <button type="button" class="icon-btn icon-btn--cream" data-action="delete-memory" data-mem="${esc(m.id)}" aria-label="Delete memory">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
     </figure>`;
   }
 
-  function pageMemory() {
-    const today = new Date().toISOString().slice(0, 10);
-    return `<header class="memory-head">
-      <div class="container">
-        <p class="eyebrow">The Memory Wall</p>
-        <h1 class="display">The stories that stayed.</h1>
-        <p class="lede">A scrapbook for scenes, lines and feelings you do not want to forget. Everything stays in this browser.</p>
-      </div>
-    </header>
-    <div class="container memory-layout">
-      <section aria-label="Pinned memories">
-        ${memories.length ? `<div class="memory-wall">${memories.map(polaroid).join("")}</div>` : `<div class="empty-state">
-          <div class="empty-moon"></div>
-          <h3>The wall is empty - for now.</h3>
-          <p>Pin your first memory: a scene that wrecked you, a line you keep repeating, or the comfort show you return to.</p>
-        </div>`}
-      </section>
-      <aside class="memory-form" aria-labelledby="mem-form-h">
-        <h2 id="mem-form-h">Add a memory</h2>
-        <p>One story, one line, one little keepsake.</p>
+  function memoryFormHTML(today) {
+    return `<div class="sheet-scrim" id="memory-sheet" hidden>
+      <aside class="sheet memory-form" aria-labelledby="mem-form-h">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="memory-form-head">
+          <h2 id="mem-form-h">Add a memory</h2>
+          <button class="icon-btn icon-btn--cream" type="button" data-action="close-memory-form" aria-label="Close">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 5l14 14M19 5 5 19"/></svg>
+          </button>
+        </div>
+        <p class="memory-form-sub">One story, one line, one little keepsake.</p>
         <div class="form-stack">
           <div class="field">
-            <label for="mem-title">Story</label>
-            <select id="mem-title" class="select">
-              <option value="">Choose a story…</option>
-              ${TITLES.map((t) => `<option value="${t.id}">${esc(t.title)} · ${typeLabel(t)}</option>`).join("")}
-            </select>
+            <label for="mem-title-btn">Story</label>
+            <input id="mem-title" type="hidden">
+            <button id="mem-title-btn" class="input mem-story-btn" type="button" data-action="pick-memory-story">Choose a story</button>
+          </div>
+          <div class="mem-story-picker" data-mem-story-picker hidden>
+            <input class="input" id="mem-story-search" type="search" placeholder="Search a story…" aria-label="Search a story">
+            <div class="mem-story-list" id="mem-story-list"></div>
           </div>
           <div class="field">
             <label for="mem-note">What stayed with you?</label>
-            <textarea id="mem-note" class="textarea" rows="4" maxlength="220" placeholder="A scene, a line, a feeling…"></textarea>
+            <textarea id="mem-note" class="textarea note-lines" rows="4" maxlength="220" placeholder="A scene, a line, a feeling…"></textarea>
+            <span class="fine mem-counter" data-mem-counter>0 / 220</span>
           </div>
           <div class="field">
             <label for="mem-tag">Tag (optional)</label>
             <input id="mem-tag" class="input" maxlength="24" placeholder="comfort, rewatch, OST…">
+            <div class="pill-row mem-tags">
+              ${["comfort", "rewatch", "OST", "cried"].map((t) => `<button type="button" class="pill" data-action="memory-tag" data-tag="${t}">${t}</button>`).join("")}
+            </div>
           </div>
           <div class="field">
             <label for="mem-date">Date</label>
             <input id="mem-date" type="hidden" value="${today}">
             <div class="calendar" data-calendar>
               <div class="calendar-head">
-                <button class="calendar-nav" type="button" data-calendar-nav="-1" aria-label="Previous month">‹</button>
+                <button class="calendar-nav" type="button" data-calendar-nav="-1" aria-label="Previous month">
+                  <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6-6 6 6 6"/></svg>
+                </button>
                 <button class="calendar-title" type="button" data-calendar-title aria-live="polite" aria-label="Choose a year"></button>
-                <button class="calendar-nav" type="button" data-calendar-nav="1" aria-label="Next month">›</button>
+                <button class="calendar-nav" type="button" data-calendar-nav="1" aria-label="Next month">
+                  <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m10 6 6 6-6 6"/></svg>
+                </button>
               </div>
               <div class="year-dial" data-year-dial hidden>
                 <div class="year-dial-ring" data-year-dial-ring tabindex="0" role="slider" aria-label="Year" aria-valuemin="1900" aria-valuemax="2100" aria-valuenow="2026">
@@ -4275,14 +4498,14 @@
                     <button class="year-dial-step" type="button" data-year-step="1" aria-label="Next year">+</button>
                   </div>
                 </div>
-                <p class="fine" style="text-align:center;margin:0">Drag around the circle, scroll, or use the arrows.</p>
+                <p class="fine" style="text-align:center;margin:0">Drag around the flower, scroll, or use the arrows.</p>
               </div>
               <div class="calendar-weekdays" aria-hidden="true">
                 ${["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map((d) => `<span>${d}</span>`).join("")}
               </div>
               <div class="calendar-grid" data-calendar-grid role="grid" aria-label="Choose a date"></div>
               <div class="calendar-foot">
-                <button class="text-btn" type="button" data-calendar-today>Today</button>
+                <button class="btn btn-quiet btn-sm" type="button" data-calendar-today>Today</button>
                 <span class="fine" data-calendar-label></span>
               </div>
             </div>
@@ -4292,6 +4515,45 @@
         </div>
       </aside>
     </div>`;
+  }
+
+  function renderMemoryStoryList(query = "") {
+    const box = document.getElementById("mem-story-list");
+    if (!box) return;
+    const term = String(query || "").trim();
+    const list = TITLES.filter((t) => !term || matchesQuery(t, term)).slice(0, 30);
+    box.innerHTML = list.length
+      ? list.map((t) => `<button type="button" class="mem-story-option" data-action="mem-story" data-mem-story="${esc(t.id)}">${miniArt(t)}<span>${esc(t.title)}<small>${esc(typeLabel(t))}</small></span></button>`).join("")
+      : `<p class="fine">No stories match.</p>`;
+  }
+
+  function pageMemory() {
+    const today = new Date().toISOString().slice(0, 10);
+    return `<header class="memory-head">
+      <div class="container">
+        <span class="washi washi--sky memory-tape" aria-hidden="true"></span>
+        <h1>The ones that stayed.</h1>
+        <p class="lede">A scrapbook for scenes, lines and feelings you do not want to forget. Everything stays in this browser.</p>
+      </div>
+    </header>
+    <div class="memory-board">
+      <div class="container">
+        ${memories.length
+          ? `<div class="memory-wall">${memories.map(polaroid).join("")}</div>`
+          : `<div class="memory-empty">
+              <div class="polaroid polaroid--left polaroid--empty" style="--tape-tile:var(--blush)">
+                <span class="washi washi--blush" aria-hidden="true"></span>
+                <div class="polaroid-photo"><span class="polaroid-fallback">${flowerSVG({ size: 30 })}</span></div>
+                <blockquote class="polaroid-note">Your first memory goes here.</blockquote>
+              </div>
+            </div>`}
+      </div>
+    </div>
+    <button class="floating-add btn btn-solid" type="button" data-action="open-memory-form">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      Add a memory
+    </button>
+    ${memoryFormHTML(today)}`;
   }
 
   /* -------------------------------------------------------
@@ -4398,8 +4660,8 @@
           <h3>${esc(doc.title)}</h3>
           <p class="fine">${esc((doc.author_name || []).slice(0, 2).join(", ") || "Author not listed")}${doc.first_publish_year ? ` · ${doc.first_publish_year}` : ""} · ISBN ${esc(isbn)}</p>
           <div class="scan-result-links">
-            <a href="https://openlibrary.org/isbn/${enc(isbn)}" target="_blank" rel="noopener noreferrer">Open the edition ↗</a>
-            <a href="https://www.goodreads.com/search?q=${enc(doc.title)}" target="_blank" rel="noopener noreferrer">Goodreads ↗</a>
+            <a href="https://openlibrary.org/isbn/${enc(isbn)}" target="_blank" rel="noopener noreferrer">Open the edition</a>
+            <a href="https://www.goodreads.com/search?q=${enc(doc.title)}" target="_blank" rel="noopener noreferrer">Goodreads</a>
             <button type="button" class="chip" data-action="search-catalogue" data-query="${esc(doc.title)}">Search in Show Stopper</button>
           </div>
         </div>
@@ -4416,7 +4678,7 @@
     return `<a class="scan-result-row" href="#/title/${t.id}">
       ${miniArt(t)}
       <span class="scan-result-info"><strong>${esc(t.title)}</strong><small>${typeLabel(t)} · ${esc(t.country)}${t.year ? ` · ${t.year}` : ""}${t.bl ? " · BL" : ""}${t.book ? ` · ${esc(t.book.status)}` : ""}</small></span>
-      <span class="scan-result-arrow">→</span>
+      <span class="scan-result-arrow" aria-hidden="true">${chevron(16)}</span>
     </a>`;
   }
 
@@ -4435,7 +4697,43 @@
   }
 
   function pageScan() {
-    return ;
+    return `<header class="page-head">
+      <div class="container">
+        <h1>Scan a title.</h1>
+        <p class="lede">Point the camera at a book barcode, or type an ISBN or a title.</p>
+      </div>
+    </header>
+    <section class="section section--tight">
+      <div class="container scan-grid">
+        <div class="scan-panel">
+          <div class="camera-frame" id="camera-frame">
+            <video id="scan-video" playsinline muted></video>
+            <div class="camera-corners" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+            <div class="camera-idle">
+              <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3.4"/></svg>
+              <p>Camera is off.</p>
+            </div>
+            <p class="camera-hint" id="camera-hint" hidden>Hold the barcode inside the frame.</p>
+          </div>
+          <div class="scan-actions">
+            <button class="btn btn-solid" type="button" data-action="start-scan">Start camera</button>
+            <button class="btn btn-ghost" type="button" data-action="stop-scan" hidden>Stop camera</button>
+          </div>
+          <div class="isbn-row">
+            <input class="input" id="isbn-input" inputmode="numeric" placeholder="ISBN, e.g. 9780316769488" aria-label="ISBN">
+            <button class="btn btn-solid" type="button" data-action="lookup-isbn">Look up</button>
+          </div>
+          <div class="scan-result" id="scan-result"></div>
+        </div>
+        <div class="scan-panel">
+          <h2>Search the catalogue</h2>
+          <div class="scan-search">
+            <input class="input" id="scan-search-input" type="search" placeholder="Title, actor, author or genre" aria-label="Search the catalogue">
+          </div>
+          <div class="scan-results" id="scan-search-results"></div>
+        </div>
+      </div>
+    </section>`;
   }
 
   /* -------------------------------------------------------
@@ -4448,9 +4746,8 @@
     const pairs = pairingsForActor(name);
     return `<header class="page-head">
       <div class="container">
-        <p class="eyebrow">Performer</p>
         <div class="actor-head">
-          <span class="avatar" style="${avatarVars(name)}" aria-hidden="true">${esc(initials(name))}</span>
+          <span class="avatar avatar--lg" style="${avatarVars(name)}" aria-hidden="true">${esc(initials(name))}</span>
           <div>
             <h1>${esc(name)}</h1>
             <p class="lede">${works.length} ${works.length === 1 ? "credit" : "credits"} in this catalogue${actor.countries.size ? ` · ${esc([...actor.countries].join(", "))}` : ""}. Only on-screen roles are listed; no private information is included.</p>
@@ -4458,21 +4755,25 @@
         </div>
       </div>
     </header>
-    <section class="section" style="padding-top:0" aria-label="Filmography">
+    <section class="section section--tight" aria-label="Filmography">
       <div class="container">
-        <div class="library-list">
-          ${works.map(({ item, role }) => `<article class="library-row">
-            <a href="#/title/${item.id}" aria-hidden="true" tabindex="-1">${coverHTML(item, { small: true })}</a>
-            <div class="library-info">
-              <h3><a href="#/title/${item.id}">${esc(item.title)}</a></h3>
-              <p class="library-meta">as ${esc(role)} · ${typeLabel(item)} · ${esc(item.country)}${item.year ? ` · ${item.year}` : ""}${item.bl ? " · BL" : ""}</p>
-            </div>
-            <div class="library-actions"><a class="btn btn-quiet btn-sm" href="#/title/${item.id}">Open →</a></div>
-          </article>`).join("")}
+        <div class="performer-list">
+          ${works.map(({ item, role }) => `<a class="performer-row" href="#/title/${item.id}">
+            <span class="performer-cover">${coverHTML(item, { small: true })}</span>
+            <span class="performer-info">
+              <strong>${esc(item.title)}</strong>
+              <small>as ${esc(role)} · ${typeLabel(item)} · ${esc(item.country)}${item.year ? ` · ${item.year}` : ""}${item.bl ? " · BL" : ""}</small>
+            </span>
+            ${chevron(18)}
+          </a>`).join("")}
         </div>
         ${pairs.length ? `<div class="my-section"><h2 class="my-section-title">On-screen pairings</h2><div class="pairing-rail">${pairs.map(pairingCard).join("")}</div></div>` : ""}
       </div>
     </section>`;
+  }
+
+  function pairingRibbon() {
+    return `<svg class="pairing-ribbon" viewBox="0 0 150 64" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 32c22-28 104-28 126 0-22 28-104 28-126 0Z"/><path d="M12 32c22 12 40-12 63 0s41 12 63 0"/></svg>`;
   }
 
   function pagePairing(id) {
@@ -4482,24 +4783,22 @@
     const related = [...new Set(pair.actors.flatMap((name) => (ACTORS.get(name)?.works || []).map((w) => w.titleId)))];
     return `<header class="page-head">
       <div class="container">
-        <p class="eyebrow">On-screen pairing</p>
         <div class="pairing-hero" aria-hidden="true">
           ${pairingAvatar(pair, 0)}${pairingAvatar(pair, 1)}
+          <span class="pairing-ribbon-wrap">${pairingRibbon()}</span>
         </div>
         <h1>${esc(pair.actors[0])} &amp; ${esc(pair.actors[1])}</h1>
         <p class="lede">Fictional characters and the performers who played them. This page does not describe the actors' private lives or imply a real relationship.</p>
       </div>
     </header>
-    <section class="section" style="padding-top:0"><div class="container">
-      ${entries.map(({ item, characters }) => `<div class="detail-hero" style="--detail-accent:${coverTheme(item).pal[2]};margin-bottom:18px">
-        <div class="detail-cover">${coverHTML(item, { large: true })}</div>
-        <div class="detail-info">
-          <h2 class="detail-title" style="font-size:clamp(2rem,1.6rem+2vw,3.2rem)"><a href="#/title/${item.id}">${esc(item.title)}</a></h2>
-          <p class="detail-original">${esc(characters.join(" & "))}</p>
-          <p class="detail-synopsis">${esc(item.synopsis || "")}</p>
-          <a class="btn btn-ghost btn-sm" href="#/title/${item.id}">Open the story</a>
-        </div>
-      </div>`).join("")}
+    <section class="section section--tight"><div class="container">
+      <div class="poster-grid">
+        ${entries.map(({ item, characters }) => `<a class="pairing-story" href="#/title/${item.id}">
+          ${coverHTML(item)}
+          <span class="pairing-story-characters">${esc(characters.join(" & "))}</span>
+          <span class="pairing-story-title">${esc(item.title)}</span>
+        </a>`).join("")}
+      </div>
       <section class="my-section" aria-labelledby="pair-related">
         <h2 class="my-section-title" id="pair-related">Other work featuring either performer</h2>
         <div class="poster-grid">${related.map((tid) => byId.get(tid)).filter(Boolean).map((t) => titleCard(t)).join("")}</div>
@@ -4509,62 +4808,70 @@
 
   function pageProfile() {
     const user = currentUser || { username: "Guest", email: "" };
-    return `<header class="page-head"><div class="container">
-      <p class="eyebrow">Profile</p>
-      <h1>Your account.</h1>
-      <p class="lede">Signed in to Show Stopper.</p>
-    </div></header>
-    <div class="container profile-grid" style="padding-bottom:70px">
-      <section class="profile-card" aria-labelledby="profile-account">
-        <h2 id="profile-account">Account</h2>
-        <div class="profile-head">
-          <span class="avatar avatar--lg" style="${avatarVars(user.username)}" aria-hidden="true">${esc(initials(user.username))}</span>
+    const name = user.username || "Guest";
+    return `<header class="page-head">
+      <div class="container">
+        <div class="profile-identity">
+          <span class="avatar avatar--lg" style="${avatarVars(name)}" aria-hidden="true">${esc(initials(name))}</span>
           <div>
-            <strong style="display:block;font-size:19px">${esc(user.username)}</strong>
-            <span class="fine">${esc(user.email || "")}</span>
+            <h1 class="profile-name">${esc(name)}</h1>
+            <p class="fine">${esc(user.email || "")}</p>
           </div>
         </div>
-        <button class="btn btn-ghost btn-sm" type="button" data-action="logout" style="margin-top:18px">Sign out</button>
-      </section>
-      <section class="profile-card" aria-labelledby="profile-space">
-        <h2 id="profile-space">Your space</h2>
-        <p class="fine">Everything you have gathered, in one place.</p>
-        <div class="hero-actions" style="margin-top:6px">
-          <a class="btn btn-ghost btn-sm" href="#/my">My Universe</a>
-          <a class="btn btn-ghost btn-sm" href="#/memory">Memory Wall</a>
-          <a class="btn btn-ghost btn-sm" href="#/collections">Collections</a>
+      </div>
+    </header>
+    <section class="section section--tight">
+      <div class="container">
+        <div class="profile-rows">
+          <a class="profile-row" href="#/shelf">My shelf${chevron(18)}</a>
+          <a class="profile-row" href="#/my">My Universe${chevron(18)}</a>
+          <a class="profile-row" href="#/memory">Memory Wall${chevron(18)}</a>
+          <a class="profile-row" href="#/collections">Collections${chevron(18)}</a>
         </div>
-      </section>
-    </div>`;
+        <button class="btn btn-ghost" type="button" data-action="logout" style="margin-top:24px">Sign out</button>
+      </div>
+    </section>`;
   }
 
   function pageContact() {
-    return `<div class="container notice-page">
-      <p class="eyebrow">Contact</p>
-      <h1>Say hello.</h1>
-      <p class="lede">Show Stopper doesn't run a support inbox. If you're working on this project, add your contact details here or in the deployment configuration.</p>
+    return `<header class="universe-block universe-block--slim" style="--uni-accent:#C6DEEF">
+      <div class="container universe-block-inner">
+        <div class="universe-block-copy"><h1>Say hello.</h1></div>
+        <span class="universe-motif" aria-hidden="true">${flowerSVG({ size: 44 })}</span>
+      </div>
+    </header>
+    <div class="container notice-page">
+      <p class="body-text">Show Stopper doesn't run a support inbox. If you're working on this project, add your contact details here or in the deployment configuration.</p>
       <a class="btn btn-ghost" href="#/about">About Show Stopper</a>
     </div>`;
   }
 
   function pagePrivacy() {
-    return `<div class="container notice-page">
-      <p class="eyebrow">Privacy</p>
-      <h1>Your shelf stays yours.</h1>
-      <p class="lede">Show Stopper keeps your watchlist, progress, ratings, notes, memories and saved collections on this device. There is no analytics or third-party tracking.</p>
-      <div class="about-note">Clearing your browser data, using a private window, or pressing <strong>Reset local data</strong> on the profile page removes what you have saved. Nothing can be recovered from us because we never receive it.</div>
-      <p class="muted" style="font-size:13px">External links - such as streaming-platform searches - are governed by those sites' own privacy policies once you follow them.</p>
+    return `<header class="universe-block universe-block--slim" style="--uni-accent:#D3E3BC">
+      <div class="container universe-block-inner">
+        <div class="universe-block-copy"><h1>Your shelf stays yours.</h1></div>
+        <span class="universe-motif" aria-hidden="true">${flowerSVG({ size: 44 })}</span>
+      </div>
+    </header>
+    <div class="container notice-page">
+      <p class="body-text">Show Stopper keeps your watchlist, progress, ratings, notes, memories and saved collections on this device. There is no analytics or third-party tracking.</p>
+      <p class="body-text">Clearing your browser data, using a private window, or pressing <strong>Reset local data</strong> on the profile page removes what you have saved. Nothing can be recovered from us because we never receive it.</p>
+      <p class="body-text muted">External links - such as streaming-platform searches - are governed by those sites' own privacy policies once you follow them.</p>
       <a class="btn btn-ghost" href="#/profile">Open profile settings</a>
     </div>`;
   }
 
   function pageTerms() {
-    return `<div class="container notice-page">
-      <p class="eyebrow">Terms</p>
-      <h1>A demo, offered as-is.</h1>
-      <p class="lede">Show Stopper is a demonstration project. Catalogue metadata is curated for illustration; streaming availability is indicative and changes by region and licence.</p>
-      <div class="about-note">No warranty is made about accuracy or availability. Always verify a title, platform or book status with the official source before relying on it.</div>
-      <p class="muted" style="font-size:13px">Titles, names and trademarks belong to their respective owners.</p>
+    return `<header class="universe-block universe-block--slim" style="--uni-accent:#FAEDAA">
+      <div class="container universe-block-inner">
+        <div class="universe-block-copy"><h1>A demo, offered as-is.</h1></div>
+        <span class="universe-motif" aria-hidden="true">${flowerSVG({ size: 44 })}</span>
+      </div>
+    </header>
+    <div class="container notice-page">
+      <p class="body-text">Show Stopper is a demonstration project. Catalogue metadata is curated for illustration; streaming availability is indicative and changes by region and licence.</p>
+      <p class="body-text">No warranty is made about accuracy or availability. Always verify a title, platform or book status with the official source before relying on it.</p>
+      <p class="body-text muted">Titles, names and trademarks belong to their respective owners.</p>
       <a class="btn btn-ghost" href="#/about">Read about the data</a>
     </div>`;
   }
@@ -4573,12 +4880,15 @@
      About / data sources
      ------------------------------------------------------- */
   function pageAbout() {
-    return `<div class="container notice-page">
-      <p class="eyebrow">About</p>
-      <h1>Stories worth stopping for.</h1>
-      <p class="lede">Show Stopper is a discovery space for K-dramas, C-dramas, Thai dramas, Japanese dramas, Boys' Love and the books beside them.</p>
-
-      <p style="margin-top:22px"><a class="btn btn-ghost" href="#/discover">Back to discovering</a></p>
+    return `<header class="universe-block universe-block--slim" style="--uni-accent:#F6CED8">
+      <div class="container universe-block-inner">
+        <div class="universe-block-copy"><h1>Stories worth stopping for.</h1></div>
+        <span class="universe-motif" aria-hidden="true">${flowerSVG({ size: 44 })}</span>
+      </div>
+    </header>
+    <div class="container notice-page">
+      <p class="body-text">Show Stopper is a discovery space for K-dramas, C-dramas, Thai dramas, Japanese dramas, Boys' Love and the books beside them. It is a keepsake diary for stories: soft paper, pressed-flower colours and a little washi tape.</p>
+      <p><a class="btn btn-ghost" href="#/discover">Back to discovering</a></p>
     </div>`;
   }
 
@@ -4586,14 +4896,11 @@
      404
      ------------------------------------------------------- */
   function pageNotFound(message) {
-    return `<div class="container notice-page">
-      <p class="error-code">404</p>
-      <h1>This page slipped out of the frame.</h1>
-      <p class="lede">${esc(message || "The link may be old, or the story may not be in this catalogue yet.")}</p>
-      <div class="hero-actions" style="margin-top:22px">
-        <a class="btn btn-solid" href="#/">Back home</a>
-        <a class="btn btn-ghost" href="#/discover">Discover stories</a>
-      </div>
+    return `<div class="container notice-page notice-page--center">
+      <span class="notfound-flower" aria-hidden="true">${flowerSVG({ size: 96 })}</span>
+      <h1>This page isn't here.</h1>
+      <p class="body-text">${esc(message || "The link may be old, or the story may not be in this catalogue yet.")}</p>
+      <a class="btn btn-solid" href="#/">Go home</a>
     </div>`;
   }
 
@@ -4684,11 +4991,11 @@
       ${searchGroup("Series & films", shows)}
       ${searchGroup("Books", books)}
       ${actors.length ? `<div class="search-group"><h3>Performers</h3>${actors.map((a) => `<button type="button" class="search-item" data-action="go" data-href="#/actor/${enc(a.name)}">
-        <span class="mini-art" style="--m1:#4A3A55;--m2:#23232F">${esc(initials(a.name))}</span>
+        <span class="mini-art" style="--m1:#F6CED8;--m2:#F9F1DF">${esc(initials(a.name))}</span>
         <span class="search-item-info"><strong>${esc(a.name)}</strong><small>Performer · ${a.works.length} ${a.works.length === 1 ? "credit" : "credits"}</small></span>
       </button>`).join("")}</div>` : ""}
       ${collections.length ? `<div class="search-group"><h3>Collections</h3>${collections.map((c) => `<button type="button" class="search-item" data-action="go" data-href="#/collection/${c.id}">
-        <span class="mini-art" style="--m1:${c.accent};--m2:#23232F">C</span>
+        <span class="mini-art" style="--m1:${c.accent};--m2:#F9F1DF">C</span>
         <span class="search-item-info"><strong>${esc(c.title)}</strong><small>Collection · ${c.titleIds.length} stories</small></span>
       </button>`).join("")}</div>` : ""}
       ${remote.length
@@ -4818,7 +5125,11 @@
     } else if (first === "moods") {
       html = pageMoods(params);
       title = "Mood finder · Show Stopper";
-      navKey = "discover";
+      navKey = "moods";
+    } else if (first === "shelf") {
+      html = pageShelf();
+      title = "My shelf · Show Stopper";
+      navKey = "shelf";
     } else if (first === "my") {
       html = pageMy(params);
       title = "My Universe · Show Stopper";
@@ -4873,9 +5184,16 @@
     if (first === "fiction") initFictionBooks();
     if (first === "genre") initGenrePage(second);
     if (first === "title") initTitlePage(second);
+    if (first === "shelf") initShelf();
     if (first === "memory") initMemoryCalendar();
     if (first === "book") initBookPage(second);
     if (first === "universe") initUniverseLive(second);
+    if (!first) initFeatured();
+    if (first === "moods") initMoodLive();
+    if (first === "moods" && pendingMoodDrop) {
+      pendingMoodDrop = false;
+      requestAnimationFrame(() => dropTo(document.querySelector(".mood-results")));
+    }
     document.title = title;
     const dockKey = first === "my" && params.get("tab") === "plan" ? "watchlist" : navKey;
     setActiveChrome(navKey, dockKey);
@@ -4900,6 +5218,30 @@
      Event handling
      ------------------------------------------------------- */
   document.addEventListener("click", async (e) => {
+    const bookSave = e.target.closest("[data-book-save]");
+    if (bookSave) {
+      const on = bookSave.classList.contains("is-saved");
+      const key = bookSave.dataset.bookSave;
+      const headers = { "Content-Type": "application/json", "x-client-id": liveClientId() };
+      if (authToken) headers.Authorization = `Bearer ${authToken}`;
+      try {
+        const res = await fetch(`${LIVE_API}/api/saved${on ? `/${encodeURIComponent(key)}` : ""}`, {
+          method: on ? "DELETE" : "POST",
+          headers,
+          body: on ? undefined : JSON.stringify({ itemKey: key, title: bookSave.dataset.title, image: bookSave.dataset.image, section: "books" })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        bookSave.classList.toggle("is-saved", !on);
+        bookSave.setAttribute("aria-pressed", String(!on));
+        bookSave.innerHTML = !on ? `${tick(12)}On your shelf` : "Save to shelf";
+        // Keep a small copy so My Universe can show the whole shelf.
+        prefs.liveSaved = prefs.liveSaved || {};
+        if (on) delete prefs.liveSaved[key];
+        else prefs.liveSaved[key] = { key, title: bookSave.dataset.title || "", image: bookSave.dataset.image || "", mediaType: "book" };
+        save(LS.prefs, prefs);
+      } catch (err) { toast("Could not save that book right now."); }
+      return;
+    }
     const trigger = e.target.closest("[data-action]");
     if (!trigger) return;
     const action = trigger.dataset.action;
@@ -4921,7 +5263,8 @@
         closeSearch();
         break;
       case "open-menu":
-        openMenu();
+        if (!document.getElementById("mobile-menu")?.hidden) closeMenu();
+        else openMenu();
         break;
       case "close-menu":
         closeMenu();
@@ -4938,6 +5281,7 @@
         if (set.has(id)) set.delete(id); else set.add(id);
         if (set.size) params.set("mood", [...set].join(",")); else params.delete("mood");
         const qs = params.toString();
+        pendingMoodDrop = true;
         location.hash = `/moods${qs ? `?${qs}` : ""}`;
         break;
       }
@@ -5004,8 +5348,10 @@
         const id = trigger.dataset.id;
         const active = !!library[id]?.favourite;
         setLibraryEntry(id, { favourite: !active });
-        toast(active ? "Removed from favourites" : "Added to favourites");
-        rerenderKeepScroll();
+        trigger.classList.toggle("is-active", !active);
+        trigger.setAttribute("aria-pressed", String(!active));
+        const heart = trigger.querySelector("svg");
+        if (heart) heart.setAttribute("fill", !active ? "currentColor" : "none");
         break;
       }
       case "open-rate": {
@@ -5026,8 +5372,8 @@
         const id = trigger.dataset.id;
         const noteEl = document.getElementById(`note-${id}`);
         setLibraryEntry(id, { note: noteEl ? noteEl.value.trim() : "" });
-        toast("Note saved");
-        rerenderKeepScroll();
+        trigger.textContent = "Saved";
+        setTimeout(() => { if (trigger.isConnected) trigger.textContent = "Save note"; }, 2000);
         break;
       }
       case "remove-entry":
@@ -5035,6 +5381,93 @@
         removeLibraryEntry(trigger.dataset.id);
         toast("Removed from your shelf");
         rerenderKeepScroll();
+        break;
+      case "toggle-add-book": {
+        const panel = document.querySelector("[data-shelf-add]");
+        if (!panel) break;
+        panel.hidden = !panel.hidden;
+        if (!panel.hidden) {
+          paintShelfBookSearch("");
+          document.getElementById("shelf-book-search")?.focus();
+          dropTo(panel);
+        }
+        break;
+      }
+      case "add-shelf-book": {
+        const id = trigger.dataset.id;
+        const item = byId.get(id);
+        if (!item) break;
+        if (!library[id]) setLibraryEntry(id, { status: "plan" });
+        const grid = document.querySelector("[data-shelf-grid]");
+        if (grid && !grid.querySelector(`[data-shelf-book][data-key="${id}"]`)) {
+          grid.insertAdjacentHTML("beforeend", localShelfBookCard(id, library[id], item));
+        }
+        const empty = document.querySelector("[data-shelf-empty]");
+        if (empty) empty.hidden = true;
+        trigger.classList.add("is-on");
+        trigger.disabled = true;
+        trigger.innerHTML = tick(14);
+        trigger.setAttribute("aria-label", "Already on your shelf");
+        toast("Added to your shelf");
+        break;
+      }
+      case "save-shelf-note": {        const card = trigger.closest("[data-shelf-book]");
+        if (!card) break;
+        const note = (card.querySelector("[data-shelf-note]")?.value || "").trim().slice(0, 500);
+        const key = card.dataset.key;
+        if (card.dataset.kind === "local") {
+          setLibraryEntry(key, { note });
+        } else {
+          prefs.liveSaved = prefs.liveSaved || {};
+          prefs.liveSaved[key] = {
+            ...(prefs.liveSaved[key] || { key, mediaType: "book" }),
+            title: card.dataset.title || prefs.liveSaved[key]?.title || "",
+            image: card.dataset.image || prefs.liveSaved[key]?.image || "",
+            note
+          };
+          save(LS.prefs, prefs);
+        }
+        trigger.textContent = "Saved";
+        setTimeout(() => { if (trigger.isConnected) trigger.textContent = "Save note"; }, 2000);
+        break;
+      }
+      case "remove-shelf-book": {
+        const card = trigger.closest("[data-shelf-book]");
+        if (!card) break;
+        if (!(await askConfirm({ title: "Remove this book from your shelf?", message: "Its note will be deleted too.", confirmLabel: "Remove" }))) break;
+        const key = card.dataset.key;
+        if (card.dataset.kind === "local") {
+          removeLibraryEntry(key);
+        } else {
+          if (prefs.liveSaved) delete prefs.liveSaved[key];
+          save(LS.prefs, prefs);
+          try {
+            const headers = { "x-client-id": liveClientId() };
+            if (authToken) headers.Authorization = `Bearer ${authToken}`;
+            await fetch(`${LIVE_API}/api/saved/${encodeURIComponent(key)}`, { method: "DELETE", headers });
+          } catch (err) { /* offline: it is gone from this shelf */ }
+        }
+        toast("Removed from your shelf");
+        rerenderKeepScroll();
+        break;
+      }
+      case "open-status-sheet": {
+        const id = trigger.dataset.id;
+        const item = byId.get(id);
+        if (!item) break;
+        openSheet(`<div class="sheet-handle" aria-hidden="true"></div>
+          <h2 class="sheet-title">${esc(item.title)}</h2>
+          <div class="sheet-stack">${STATUSES.map((s) => `<button type="button" class="sheet-option ${library[id]?.status === s.id ? "is-active" : ""}" data-action="sheet-set-status" data-id="${id}" data-status="${s.id}">${library[id]?.status === s.id ? tick() : ""}${esc(shelfStatusLabel(s.id, item))}</button>`).join("")}</div>
+          <button type="button" class="btn btn-ghost" data-action="close-sheet">Close</button>`);
+        break;
+      }
+      case "sheet-set-status":
+        markStatus(trigger.dataset.id, trigger.dataset.status);
+        closeSheet();
+        rerenderKeepScroll();
+        break;
+      case "close-sheet":
+        closeSheet();
         break;
       case "my-tab": {
         const tab = trigger.dataset.tab;
@@ -5066,7 +5499,45 @@
           save(LS.memories, memories);
           toast("Pinned to the Memory Wall");
         }
+        const sheet = document.getElementById("memory-sheet");
+        if (sheet) sheet.hidden = true;
         rerenderKeepScroll();
+        break;
+      }
+      case "open-memory-form": {
+        const sheet = document.getElementById("memory-sheet");
+        if (sheet) sheet.hidden = false;
+        break;
+      }
+      case "close-memory-form": {
+        const sheet = document.getElementById("memory-sheet");
+        if (sheet) sheet.hidden = true;
+        break;
+      }
+      case "pick-memory-story": {
+        const picker = document.querySelector("[data-mem-story-picker]");
+        if (!picker) break;
+        picker.hidden = !picker.hidden;
+        if (!picker.hidden) {
+          renderMemoryStoryList();
+          document.getElementById("mem-story-search")?.focus();
+        }
+        break;
+      }
+      case "mem-story": {
+        const id = trigger.dataset.memStory;
+        const item = byId.get(id);
+        const hidden = document.getElementById("mem-title");
+        if (hidden) hidden.value = id;
+        const btn = document.getElementById("mem-title-btn");
+        if (btn) btn.textContent = item ? item.title : "Choose a story";
+        const picker = document.querySelector("[data-mem-story-picker]");
+        if (picker) picker.hidden = true;
+        break;
+      }
+      case "memory-tag": {
+        const input = document.getElementById("mem-tag");
+        if (input) input.value = trigger.dataset.tag || "";
         break;
       }
       case "delete-memory":
@@ -5125,6 +5596,10 @@
         if (!menu) break;
         menu.hidden = !menu.hidden;
         trigger.setAttribute("aria-expanded", String(!menu.hidden));
+        break;
+      }
+      case "close-collection-menu": {
+        document.querySelectorAll("[data-collection-menu]").forEach((menu) => { menu.hidden = true; });
         break;
       }
       case "delete-collection": {
@@ -5246,7 +5721,14 @@
         if (pin) pin.textContent = "Save changes";
         const cancel = document.getElementById("mem-cancel");
         if (cancel) cancel.hidden = false;
-        document.querySelector(".memory-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        const titleBtn = document.getElementById("mem-title-btn");
+        const item = byId.get(m.titleId);
+        if (titleBtn) titleBtn.textContent = item ? item.title : "Choose a story";
+        const note = document.getElementById("mem-note");
+        const counter = document.querySelector("[data-mem-counter]");
+        if (note && counter) counter.textContent = `${note.value.length} / 220`;
+        const sheet = document.getElementById("memory-sheet");
+        if (sheet) sheet.hidden = false;
         break;
       }
       case "cancel-memory-edit": {
@@ -5256,6 +5738,10 @@
         if (pin) pin.textContent = "Pin it to the wall";
         const cancel = document.getElementById("mem-cancel");
         if (cancel) cancel.hidden = true;
+        const titleBtn = document.getElementById("mem-title-btn");
+        if (titleBtn) titleBtn.textContent = "Choose a story";
+        const counter = document.querySelector("[data-mem-counter]");
+        if (counter) counter.textContent = "0 / 220";
         break;
       }
       default:
@@ -5295,6 +5781,13 @@
       scheduleRemoteSearch(t.value);
     } else if (t.id === "scan-search-input") {
       renderScanSearch(t.value);
+    } else if (t.id === "mem-story-search") {
+      renderMemoryStoryList(t.value);
+    } else if (t.id === "shelf-book-search") {
+      paintShelfBookSearch(t.value);
+    } else if (t.id === "mem-note") {
+      const counter = document.querySelector("[data-mem-counter]");
+      if (counter) counter.textContent = `${t.value.length} / 220`;
     } else if (t.matches("[data-collection-search]")) {
       renderCollectionSearch(t);
     } else if (t.matches("[data-book-filter]")) {
@@ -5345,12 +5838,16 @@
       e.preventDefault();
       openSearch();
     } else if (e.key === "Escape") {
-      const liveModal = document.getElementById("live-modal");
-      if (liveModal && !liveModal.hidden) {
-        liveModal.hidden = true;
-        document.body.style.overflow = "";
-      } else if (!searchOverlay()?.hidden) closeSearch();
-      else if (!document.getElementById("mobile-menu")?.hidden) closeMenu();
+      const sheet = document.querySelector("[data-sheet-overlay]");
+      if (sheet) closeSheet();
+      else {
+        const liveModal = document.getElementById("live-modal");
+        if (liveModal && !liveModal.hidden) {
+          liveModal.hidden = true;
+          document.body.style.overflow = "";
+        } else if (!searchOverlay()?.hidden) closeSearch();
+        else if (!document.getElementById("mobile-menu")?.hidden) closeMenu();
+      }
     } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !searchOverlay()?.hidden) {
       const items = $$("#search-results .search-item");
       if (!items.length) return;
@@ -5370,6 +5867,7 @@
   });
 
   document.addEventListener("click", (e) => {
+    if (e.target.matches("[data-sheet-overlay]")) closeSheet();
     const overlay = searchOverlay();
     if (overlay && !overlay.hidden && e.target === overlay) closeSearch();
   });
@@ -5393,6 +5891,12 @@
     }
     gate.hidden = false;
     let mode = "login";
+    let resetEmail = "";
+    let resetToken = "";
+    let otpDeadline = 0;
+    let resendReadyAt = 0;
+    let otpTimer = null;
+
     const form = gate.querySelector("[data-auth-form]");
     const nameField = gate.querySelector("[data-auth-name]");
     const nameInput = gate.querySelector("#auth-name");
@@ -5404,6 +5908,52 @@
     const submit = gate.querySelector("[data-auth-submit]");
     const title = gate.querySelector("#auth-title");
     const modes = [...gate.querySelectorAll("[data-auth-mode]")];
+    const modeBar = gate.querySelector(".auth-modes");
+    const forgotLink = gate.querySelector("[data-auth-forgot]");
+    const forgotForm = gate.querySelector("[data-forgot-form]");
+    const forgotEmail = gate.querySelector("#forgot-email");
+    const forgotError = gate.querySelector("[data-forgot-error]");
+    const forgotSubmit = gate.querySelector("[data-forgot-submit]");
+    const otpForm = gate.querySelector("[data-otp-form]");
+    const otpEmail = gate.querySelector("[data-otp-email]");
+    const otpInputs = [...gate.querySelectorAll(".otp-box")];
+    const otpTimerEl = gate.querySelector("[data-otp-timer]");
+    const otpError = gate.querySelector("[data-otp-error]");
+    const otpSubmit = gate.querySelector("[data-otp-submit]");
+    const otpResend = gate.querySelector("[data-otp-resend]");
+    const resetForm = gate.querySelector("[data-reset-form]");
+    const resetPassword = gate.querySelector("#reset-password");
+    const resetConfirm = gate.querySelector("#reset-confirm");
+    const resetError = gate.querySelector("[data-reset-error]");
+    const resetSubmit = gate.querySelector("[data-reset-submit]");
+    const strengthEl = gate.querySelector("[data-pw-strength]");
+    const pwHint = gate.querySelector("[data-pw-hint]");
+    const successBox = gate.querySelector("[data-auth-success]");
+
+    const showError = (el, message) => {
+      if (!el) return;
+      el.textContent = message || "";
+      el.hidden = !message;
+    };
+
+    const steps = { forgot: forgotForm, otp: otpForm, reset: resetForm, success: successBox };
+    const showStep = (step) => {
+      const main = step === "main";
+      modeBar.hidden = !main;
+      form.hidden = !main;
+      if (forgotLink?.parentElement) forgotLink.parentElement.hidden = !main;
+      Object.entries(steps).forEach(([name, el]) => { if (el) el.hidden = name !== step; });
+      title.textContent =
+        step === "forgot" ? "Forgot password?"
+          : step === "otp" ? "Check your email."
+            : step === "reset" ? "Choose a new password."
+              : step === "success" ? "All set."
+                : mode === "register" ? "Make your shelf." : "Welcome back.";
+      if (otpTimer && step !== "otp") { clearInterval(otpTimer); otpTimer = null; }
+      [errorEl, forgotError, otpError, resetError].forEach((el) => showError(el, ""));
+      if (step === "main") emailInput.focus();
+      if (step === "forgot") forgotEmail.focus();
+    };
 
     const setMode = (next) => {
       mode = next;
@@ -5423,8 +5973,7 @@
         passwordToggle.setAttribute("aria-label", "Show password");
       }
       submit.textContent = next === "register" ? "Create account" : "Sign in";
-      title.textContent = next === "register" ? "Make this universe yours." : "Sign in to your stories.";
-      errorEl.hidden = true;
+      showStep("main");
       (next === "register" ? nameInput : emailInput)?.focus();
     };
     modes.forEach((btn) => btn.addEventListener("click", () => setMode(btn.dataset.authMode)));
@@ -5450,19 +5999,218 @@
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.message || `Request failed (${res.status})`);
+        // A deployed site can answer with its HTML shell instead of the API.
+        if (!data.token || !data.user || !data.user.id) {
+          throw new Error("Can't reach Show Stopper right now. Check your connection and try again.");
+        }
         adoptGuestData(data.user.id);
         const stored = { ...data, at: Date.now() };
         localStorage.setItem(AUTH_STORE, JSON.stringify(stored));
         try { localStorage.setItem(AUTH_SEEN, String(stored.at)); } catch (err) { /* storage may be blocked */ }
         location.reload();
       } catch (err) {
-        errorEl.textContent = /Failed to fetch|NetworkError/i.test(err.message)
+        const message = /Failed to fetch|NetworkError/i.test(err.message)
           ? "Can't reach Show Stopper right now. Check your connection and try again."
-          : err.message;
+          : /401|invalid|password|credentials|unauthor/i.test(err.message)
+            ? "That password doesn't match. Try again."
+            : err.message;
+        errorEl.textContent = message;
         errorEl.hidden = false;
         submit.disabled = false;
       }
     });
+
+    /* ---------- Password recovery ---------- */
+
+    const post = async (path, body) => {
+      const res = await fetch(`${LIVE_API}/api/auth/${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const err = new Error(data.message || `Request failed (${res.status})`);
+        err.status = res.status;
+        err.data = data;
+        throw err;
+      }
+      return data;
+    };
+
+    const withBusy = async (btn, label, task) => {
+      if (!btn) return task();
+      const original = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = label;
+      try { return await task(); }
+      finally { btn.disabled = false; btn.textContent = original; }
+    };
+
+    const startOtpTimer = () => {
+      if (otpTimer) clearInterval(otpTimer);
+      const paint = () => {
+        const now = Date.now();
+        const left = Math.max(0, otpDeadline - now);
+        const mins = Math.floor(left / 60000);
+        const secs = Math.floor((left % 60000) / 1000);
+        if (otpTimerEl) {
+          otpTimerEl.textContent = left > 0
+            ? `Code expires in ${mins}:${String(secs).padStart(2, "0")}`
+            : "That code has expired. Ask for a new one.";
+        }
+        const wait = Math.max(0, Math.ceil((resendReadyAt - now) / 1000));
+        if (otpResend) {
+          otpResend.disabled = wait > 0;
+          otpResend.textContent = wait > 0 ? `Resend in ${wait}s` : "Resend code";
+        }
+        if (left <= 0 && wait <= 0 && otpTimer) { clearInterval(otpTimer); otpTimer = null; }
+      };
+      paint();
+      otpTimer = setInterval(paint, 1000);
+    };
+
+    const openOtpStep = (cooldownSeconds) => {
+      if (otpEmail) otpEmail.textContent = resetEmail;
+      otpInputs.forEach((input) => { input.value = ""; });
+      otpDeadline = Date.now() + 5 * 60 * 1000;
+      resendReadyAt = Date.now() + Math.max(Number(cooldownSeconds) || 60, 1) * 1000;
+      showStep("otp");
+      startOtpTimer();
+      otpInputs[0]?.focus();
+    };
+
+    forgotLink?.addEventListener("click", () => {
+      const typed = emailInput.value.trim();
+      if (forgotEmail) forgotEmail.value = /@/.test(typed) ? typed : "";
+      showStep("forgot");
+    });
+
+    forgotForm?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const email = forgotEmail.value.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showError(forgotError, "Enter a valid email address.");
+      try {
+        const data = await withBusy(forgotSubmit, "Sending…", () => post("forgot-password", { email }));
+        resetEmail = email;
+        openOtpStep(data.retryAfter || 60);
+      } catch (err) {
+        showError(forgotError, /Failed to fetch|NetworkError/i.test(err.message)
+          ? "Can't reach Show Stopper right now. Check your connection and try again."
+          : err.message);
+      }
+    });
+
+    otpInputs.forEach((input, index) => {
+      input.addEventListener("input", () => {
+        input.value = input.value.replace(/\D/g, "").slice(0, 1);
+        if (input.value && index < otpInputs.length - 1) otpInputs[index + 1].focus();
+      });
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Backspace" && !input.value && index > 0) {
+          otpInputs[index - 1].focus();
+          otpInputs[index - 1].value = "";
+          e.preventDefault();
+        } else if (e.key === "ArrowLeft" && index > 0) {
+          otpInputs[index - 1].focus();
+        } else if (e.key === "ArrowRight" && index < otpInputs.length - 1) {
+          otpInputs[index + 1].focus();
+        }
+      });
+      input.addEventListener("paste", (e) => {
+        const digits = (e.clipboardData?.getData("text") || "").replace(/\D/g, "").slice(0, 6);
+        if (!digits) return;
+        e.preventDefault();
+        digits.split("").forEach((digit, i) => { if (otpInputs[i]) otpInputs[i].value = digit; });
+        otpInputs[Math.min(digits.length, otpInputs.length - 1)].focus();
+      });
+    });
+
+    otpForm?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const otp = otpInputs.map((input) => input.value).join("");
+      if (!/^\d{6}$/.test(otp)) return showError(otpError, "Enter all six digits.");
+      try {
+        const data = await withBusy(otpSubmit, "Checking…", () => post("verify-reset-otp", { email: resetEmail, otp }));
+        resetToken = data.resetToken || "";
+        if (resetPassword) resetPassword.value = "";
+        if (resetConfirm) resetConfirm.value = "";
+        paintStrength("");
+        showStep("reset");
+        resetPassword?.focus();
+      } catch (err) {
+        showError(otpError, err.message);
+      }
+    });
+
+    otpResend?.addEventListener("click", async () => {
+      if (Date.now() < resendReadyAt) return;
+      try {
+        const data = await withBusy(otpResend, "Sending…", () => post("resend-reset-otp", { email: resetEmail }));
+        resendReadyAt = Date.now() + (Number(data.retryAfter) || 60) * 1000;
+        otpDeadline = Date.now() + 5 * 60 * 1000;
+        otpInputs.forEach((input) => { input.value = ""; });
+        otpInputs[0]?.focus();
+        showError(otpError, "");
+        startOtpTimer();
+      } catch (err) {
+        showError(otpError, err.message);
+      }
+    });
+
+    const paintStrength = (value) => {
+      const score = [
+        value.length >= 8,
+        /[a-z]/.test(value) && /[A-Z]/.test(value),
+        /\d/.test(value),
+        /[^A-Za-z0-9]/.test(value)
+      ].filter(Boolean).length;
+      if (strengthEl) [...strengthEl.children].forEach((bar, i) => bar.classList.toggle("is-on", i < score));
+      if (pwHint) {
+        pwHint.textContent = !value ? "At least 8 characters."
+          : score <= 1 ? "Weak - add more characters."
+            : score === 2 ? "Okay - mix letters and numbers."
+              : score === 3 ? "Good." : "Strong.";
+      }
+    };
+    resetPassword?.addEventListener("input", () => paintStrength(resetPassword.value));
+
+    gate.querySelectorAll("[data-reset-toggle]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const input = gate.querySelector(`#${btn.dataset.resetToggle}`);
+        if (!input) return;
+        const show = input.type === "password";
+        input.type = show ? "text" : "password";
+        btn.setAttribute("aria-pressed", String(show));
+        btn.setAttribute("aria-label", show ? "Hide password" : "Show password");
+      });
+    });
+
+    resetForm?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const password = resetPassword.value;
+      const confirmation = resetConfirm.value;
+      if (password.length < 8) return showError(resetError, "Use at least 8 characters.");
+      if (password !== confirmation) return showError(resetError, "Those passwords don't match.");
+      try {
+        await withBusy(resetSubmit, "Updating…", () => post("reset-password", { resetToken, password }));
+        resetToken = "";
+        showStep("success");
+      } catch (err) {
+        showError(resetError, err.message);
+      }
+    });
+
+    gate.querySelectorAll("[data-auth-back]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        resetEmail = "";
+        resetToken = "";
+        if (otpTimer) { clearInterval(otpTimer); otpTimer = null; }
+        otpInputs.forEach((input) => { input.value = ""; });
+        showStep("main");
+      });
+    });
+
     emailInput.focus();
   }
 
@@ -5478,6 +6226,23 @@
     }
   });
   document.getElementById("footer-year").textContent = new Date().getFullYear();
+  const paintProfileInitial = () => {
+    const el = document.querySelector("[data-profile-initial]");
+    if (!el) return;
+    const name = (currentUser && currentUser.username) || prefs.profile.name || "s";
+    el.textContent = String(name).trim().charAt(0).toLowerCase() || "s";
+  };
+  paintProfileInitial();
+  // A butter strip when the connection drops; the local shelf keeps working.
+  const offlineStrip = document.createElement("div");
+  offlineStrip.className = "offline-strip";
+  offlineStrip.textContent = "You're offline. Your shelf still works.";
+  offlineStrip.hidden = true;
+  document.body.appendChild(offlineStrip);
+  const paintOffline = () => { offlineStrip.hidden = navigator.onLine; };
+  window.addEventListener("online", paintOffline);
+  window.addEventListener("offline", paintOffline);
+  paintOffline();
   setupAuthGate();
   if (currentUser) {
     loadStoredLive();

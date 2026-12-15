@@ -161,6 +161,35 @@ function compareNewestFirst(a, b) {
   return titleOrder || String(a.key || "").localeCompare(String(b.key || ""));
 }
 
+const FIELDS = `id slug title subtitle description release_date release_year
+  rating ratings_count pages image { url } cached_contributors`;
+
+const SEARCH = `query BookSearch($q: String!, $page: Int!) {
+  search(query: $q, query_type: "Book", per_page: 25, page: $page) { ids results }
+}`;
+
+const BY_IDS = `query ByIds($ids: [Int!]) {
+  books(where: { id: { _in: $ids } }) { ${FIELDS} }
+}`;
+
+const BY_IDS_GENRE = `query ByIdsGenre($ids: [Int!], $genre: String) {
+  books(where: { id: { _in: $ids }, ${GENRE_FILTER} }) { ${FIELDS} }
+}`;
+
+async function searchFiction(q, genre, page, refresh) {
+  const found = (await hardcover("BookSearch", SEARCH, { q, page }, refresh)).search;
+  const ids = (found?.ids || []).map(Number);
+  const data = !ids.length ? { books: [] } : genre
+    ? await hardcover("ByIdsGenre", BY_IDS_GENRE, { ids, genre }, refresh)
+    : await hardcover("ByIds", BY_IDS, { ids }, refresh);
+
+  // Keep the search engine's best-match order. Do not sort by year here.
+  const byId = new Map(data.books.map((b) => [b.id, b]));
+  const results = ids.map((id) => byId.get(id)).filter(Boolean).map(toItem);
+  const totalPages = Math.ceil((found?.results?.found || 0) / 25);
+  return { page, totalPages, results };
+}
+
 router.get("/genres", async (req, res) => {
   const data = await hardcover("GenreTags", GENRE_TAGS, {});
   res.json((data?.tags || []).map((t) => t.tag).filter(Boolean));
@@ -171,6 +200,8 @@ router.get("/", async (req, res) => {
   const genre = String(req.query.genre || "").trim().slice(0, 60);
   const offset = (page - 1) * PAGE_SIZE;
   const refresh = req.query.refresh === "1";
+  const q = String(req.query.q || "").trim().slice(0, 100);
+  if (q) return res.json(await searchFiction(q, genre, page, refresh));
 
   const [data, countData] = genre
     ? await Promise.all([

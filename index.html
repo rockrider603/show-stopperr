@@ -2,25 +2,24 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="SHOW STOPPER - a premium discovery space for K-dramas, C-dramas, Thai dramas, Boys' Love and books. Sign in, find what to watch, keep a watchlist, track episodes and preserve the stories that stayed with you.">
-  <meta name="theme-color" content="#171820">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="SHOW STOPPER - a keepsake diary for stories. K-dramas, C-dramas, Thai dramas, Japanese dramas, Boys' Love and the books beside them. Sign in, find what to watch, keep a watchlist and preserve the stories that stayed with you.">
+  <meta name="theme-color" content="#F2E8D5">
   <title>Show Stopper · Where every story leaves something behind</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23171820'/%3E%3Ctext x='32' y='45' font-family='Georgia,serif' font-size='38' fill='%23E9DED2' text-anchor='middle'%3Es%3C/text%3E%3Ccircle cx='50' cy='43' r='3' fill='%23C49A78'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23F9F1DF'/%3E%3Ctext x='32' y='46' font-family='Georgia,serif' font-size='40' fill='%232E4A36' text-anchor='middle'%3Es%3C/text%3E%3Ccircle cx='50' cy='44' r='3' fill='%234F6B45'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Nunito:wght@500;700;800&family=Caveat:wght@500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/styles.css">
 </head>
 <body>
   <a class="skip-link" href="#app">Skip to content</a>
-  <div class="grain" aria-hidden="true"></div>
 
   <div class="auth-gate" id="auth-gate" hidden>
     <div class="auth-card" role="dialog" aria-modal="true" aria-labelledby="auth-title">
-      <a class="wordmark auth-wordmark" href="#/">show stopper<span class="wordmark-dot">.</span></a>
-      <p class="eyebrow">YOUR UNIVERSE</p>
-      <h1 class="auth-title" id="auth-title">Sign in to your stories.</h1>
+      <span class="washi washi--blush auth-tape" aria-hidden="true"></span>
+      <a class="wordmark auth-wordmark" href="#/">show stopper<svg class="wordmark-flower" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="6.6" r="3.1"/><circle cx="17.3" cy="10.4" r="3.1"/><circle cx="15.2" cy="16.8" r="3.1"/><circle cx="8.8" cy="16.8" r="3.1"/><circle cx="6.7" cy="10.4" r="3.1"/></svg></a>
+      <h1 class="auth-title" id="auth-title">Welcome back.</h1>
       <div class="auth-modes" role="tablist" aria-label="Account mode">
         <button class="auth-mode is-active" type="button" data-auth-mode="login" role="tab" aria-selected="true">Sign in</button>
         <button class="auth-mode" type="button" data-auth-mode="register" role="tab" aria-selected="false">Create account</button>
@@ -39,74 +38,132 @@
           <div class="password-wrap">
             <input class="input" id="auth-password" name="password" type="password" autocomplete="current-password" required minlength="8">
             <button class="password-toggle" type="button" data-auth-password-toggle aria-label="Show password" aria-pressed="false">
-              <svg class="eye-on" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg>
-              <svg class="eye-off" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m3 3 18 18"/><path d="M10.6 5.8A9.8 9.8 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3.2 4.1M6.6 6.9A17.4 17.4 0 0 0 2.5 12S6 18.5 12 18.5c1.6 0 3-.5 4.2-1.2"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+              <svg class="eye-on" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg class="eye-off" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 3 18 18"/><path d="M10.6 5.8A9.8 9.8 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3.2 4.1M6.6 6.9A17.4 17.4 0 0 0 2.5 12S6 18.5 12 18.5c1.6 0 3-.5 4.2-1.2"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
             </button>
           </div>
         </div>
         <p class="auth-error" data-auth-error role="alert" hidden></p>
-        <button class="btn btn-solid" type="submit" data-auth-submit>Sign in</button>
+        <button class="btn btn-solid auth-submit" type="submit" data-auth-submit>Sign in</button>
       </form>
+
+      <form class="auth-form auth-step" data-forgot-form novalidate hidden>
+        <p class="auth-step-note">Enter the email on your account and we'll send a 6-digit code.</p>
+        <div class="field">
+          <label for="forgot-email">Email</label>
+          <input class="input" id="forgot-email" type="email" autocomplete="email" inputmode="email" required>
+        </div>
+        <p class="auth-error" data-forgot-error role="alert" hidden></p>
+        <button class="btn btn-solid auth-submit" type="submit" data-forgot-submit>Send OTP</button>
+        <button class="btn btn-ghost" type="button" data-auth-back>Back to sign in</button>
+      </form>
+
+      <form class="auth-form auth-step" data-otp-form novalidate hidden>
+        <p class="auth-step-note">We sent a 6-digit code to <strong data-otp-email></strong>.</p>
+        <div class="otp-inputs" data-otp-inputs>
+          <input class="otp-box" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="one-time-code" aria-label="Code digit 1">
+          <input class="otp-box" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Code digit 2">
+          <input class="otp-box" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Code digit 3">
+          <input class="otp-box" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Code digit 4">
+          <input class="otp-box" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Code digit 5">
+          <input class="otp-box" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Code digit 6">
+        </div>
+        <p class="otp-timer" data-otp-timer aria-live="polite"></p>
+        <p class="auth-error" data-otp-error role="alert" hidden></p>
+        <button class="btn btn-solid auth-submit" type="submit" data-otp-submit>Verify code</button>
+        <button class="btn btn-ghost" type="button" data-otp-resend disabled>Resend code</button>
+        <button class="btn btn-ghost" type="button" data-auth-back>Back to sign in</button>
+      </form>
+
+      <form class="auth-form auth-step" data-reset-form novalidate hidden>
+        <p class="auth-step-note">Choose a new password for your account.</p>
+        <div class="field">
+          <label for="reset-password">New password</label>
+          <div class="password-wrap">
+            <input class="input" id="reset-password" type="password" autocomplete="new-password" minlength="8" required>
+            <button class="password-toggle" type="button" data-reset-toggle="reset-password" aria-label="Show password" aria-pressed="false">
+              <svg class="eye-on" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg class="eye-off" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 3 18 18"/><path d="M10.6 5.8A9.8 9.8 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3.2 4.1M6.6 6.9A17.4 17.4 0 0 0 2.5 12S6 18.5 12 18.5c1.6 0 3-.5 4.2-1.2"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="reset-confirm">Confirm password</label>
+          <div class="password-wrap">
+            <input class="input" id="reset-confirm" type="password" autocomplete="new-password" required>
+            <button class="password-toggle" type="button" data-reset-toggle="reset-confirm" aria-label="Show password" aria-pressed="false">
+              <svg class="eye-on" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg class="eye-off" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 3 18 18"/><path d="M10.6 5.8A9.8 9.8 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3.2 4.1M6.6 6.9A17.4 17.4 0 0 0 2.5 12S6 18.5 12 18.5c1.6 0 3-.5 4.2-1.2"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="pw-strength" data-pw-strength aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+        <p class="fine" data-pw-hint>At least 8 characters.</p>
+        <p class="auth-error" data-reset-error role="alert" hidden></p>
+        <button class="btn btn-solid auth-submit" type="submit" data-reset-submit>Update password</button>
+        <button class="btn btn-ghost" type="button" data-auth-back>Back to sign in</button>
+      </form>
+
+      <div class="auth-success" data-auth-success hidden>
+        <span class="auth-success-flower" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><circle cx="12" cy="6.6" r="3.1"/><circle cx="17.3" cy="10.4" r="3.1"/><circle cx="15.2" cy="16.8" r="3.1"/><circle cx="8.8" cy="16.8" r="3.1"/><circle cx="6.7" cy="10.4" r="3.1"/><circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"/></svg>
+        </span>
+        <p class="auth-success-line">Your password is updated.</p>
+        <p class="fine">Sign in with your new password.</p>
+        <button class="btn btn-solid auth-submit" type="button" data-auth-back>Back to sign in</button>
+      </div>
     </div>
   </div>
 
   <header class="site-header" id="site-header">
     <div class="container header-inner">
-      <a class="wordmark" href="#/" aria-label="Show Stopper home">show stopper<span class="wordmark-dot">.</span></a>
+      <a class="wordmark" href="#/" aria-label="Show Stopper home">show stopper<svg class="wordmark-flower" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="6.6" r="3.1"/><circle cx="17.3" cy="10.4" r="3.1"/><circle cx="15.2" cy="16.8" r="3.1"/><circle cx="8.8" cy="16.8" r="3.1"/><circle cx="6.7" cy="10.4" r="3.1"/></svg></a>
 
       <nav class="nav-links" aria-label="Main navigation">
         <a href="#/" data-nav="home">Home</a>
-        <a href="#/universe/kdrama" data-nav="kdrama">K-Dramas</a>
-        <a href="#/universe/cdrama" data-nav="cdrama">C-Dramas</a>
-        <a href="#/universe/thai" data-nav="thai">Thai</a>
-        <a href="#/universe/japanese" data-nav="japanese">Japanese</a>
-        <a href="#/universe/bl" data-nav="bl">BL</a>
-        <a href="#/fiction" data-nav="fiction">Books</a>
-        <a href="#/reading-room" data-nav="books">Graphic Novels</a>
         <a href="#/discover" data-nav="discover">Discover</a>
-        <a href="#/collections" data-nav="collections">Collections</a>
+        <a href="#/moods" data-nav="moods">Mood finder</a>
+        <a href="#/shelf" data-nav="shelf">My shelf</a>
         <a href="#/my" data-nav="my">My Universe</a>
+        <a href="#/collections" data-nav="collections">Collections</a>
       </nav>
 
       <div class="header-actions">
-        <a class="icon-btn" href="#/profile" aria-label="Profile and settings">
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.8-3.5 3.5-5.5 7-5.5s6.2 2 7 5.5"/></svg>
+        <a class="icon-btn icon-btn--blush" href="#/profile" aria-label="Profile and settings">
+          <span class="icon-initial" data-profile-initial aria-hidden="true">s</span>
         </a>
-        <button class="menu-btn" type="button" data-action="open-menu" aria-label="Open menu" aria-expanded="false">
+        <button class="icon-btn icon-btn--cream menu-btn" type="button" data-action="open-menu" aria-label="Open menu" aria-expanded="false">
           <span></span><span></span>
         </button>
       </div>
     </div>
   </header>
 
-  <div class="mobile-menu" id="mobile-menu" hidden>
-    <nav aria-label="Mobile navigation">
-      <a href="#/">Home</a>
-      <a href="#/universe/kdrama">K-Dramas</a>
-      <a href="#/universe/cdrama">C-Dramas</a>
-      <a href="#/universe/thai">Thai Dramas</a>
-      <a href="#/universe/japanese">Japanese Dramas</a>
-      <a href="#/universe/bl">BL · Boys Love</a>
-      <a href="#/discover">Discover</a>
-      <a href="#/moods">Mood finder</a>
-      <a href="#/collections">Collections</a>
-      <a href="#/reading-room">Graphic Novels</a>
-      <a href="#/fiction">Books · Fiction</a>
-      <a href="#/my">My Universe</a>
-      <a href="#/memory">Memory Wall</a>
-      <a href="#/scan">Scan a title</a>
+  <div class="menu-sheet sheet" id="mobile-menu" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <nav aria-label="Menu">
+      <div class="menu-universe-grid">
+        <a class="menu-universe menu-universe--kdrama" href="#/universe/kdrama">K-Drama</a>
+        <a class="menu-universe menu-universe--cdrama" href="#/universe/cdrama">C-Drama</a>
+        <a class="menu-universe menu-universe--thai" href="#/universe/thai">Thai</a>
+        <a class="menu-universe menu-universe--japanese" href="#/universe/japanese">Japanese</a>
+        <a class="menu-universe menu-universe--bl" href="#/universe/bl">BL</a>
+        <a class="menu-universe menu-universe--books" href="#/reading-room">Graphic Novels</a>
+        <a class="menu-universe menu-universe--fiction" href="#/fiction">Books</a>
+      </div>
     </nav>
-    <p class="mobile-menu-note">Where every story leaves something behind.</p>
   </div>
 
   <div class="search-overlay" id="search-overlay" role="dialog" aria-modal="true" aria-label="Search Show Stopper" hidden>
     <div class="search-panel">
-      <div class="search-bar">
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
-        <input id="global-search" type="search" placeholder="Search a drama, actor, character, collection…" autocomplete="off" aria-label="Search dramas, people and collections">
-        <button class="icon-btn" type="button" data-action="close-search" aria-label="Close search">
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m5 5 14 14M19 5 5 19"/></svg>
-        </button>
+      <div class="search-panel-head">
+        <div class="search-bar">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+          <input id="global-search" type="search" placeholder="Search a drama, actor, character, collection…" autocomplete="off" aria-label="Search dramas, people and collections">
+          <button class="icon-btn icon-btn--cream" type="button" data-action="close-search" aria-label="Close search">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m5 5 14 14M19 5 5 19"/></svg>
+          </button>
+        </div>
       </div>
       <div class="search-results" id="search-results"></div>
       <div class="search-foot">
@@ -136,14 +193,14 @@
     <div class="container">
       <div class="footer-grid">
         <div class="footer-brand">
-          <a class="wordmark" href="#/">show stopper<span class="wordmark-dot">.</span></a>
+          <a class="wordmark" href="#/">show stopper<svg class="wordmark-flower" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="6.6" r="3.1"/><circle cx="17.3" cy="10.4" r="3.1"/><circle cx="15.2" cy="16.8" r="3.1"/><circle cx="8.8" cy="16.8" r="3.1"/><circle cx="6.7" cy="10.4" r="3.1"/></svg></a>
           <p>Some stories end. Some become a part of us.</p>
-          <p class="footer-fine">A discovery space for K-dramas, C-dramas, Thai dramas, Boys' Love and the books beside them.</p>
         </div>
         <nav class="footer-col" aria-label="Explore">
           <h2>Explore</h2>
           <a href="#/discover">Discover</a>
           <a href="#/collections">Collections</a>
+          <a href="#/moods">Mood finder</a>
         </nav>
         <nav class="footer-col" aria-label="Universes">
           <h2>Universes</h2>
@@ -162,7 +219,7 @@
         </nav>
       </div>
       <div class="footer-bottom">
-        <p>© <span id="footer-year"></span> SHOW STOPPER · Where every story leaves something behind.</p>
+        <p>© <span id="footer-year"></span> Show Stopper · Where every story leaves something behind.</p>
         <p>
           <a href="#/about">About</a> ·
           <a href="#/contact">Contact</a> ·
@@ -175,20 +232,20 @@
 
   <nav class="mobile-dock" aria-label="Quick navigation">
     <a href="#/" data-dock="home">
-      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m4 10 8-6 8 6v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1Z"/></svg>
-      Home
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 10 8-6 8 6v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1Z"/></svg>
+      <span>Home</span>
     </a>
     <a href="#/discover" data-dock="discover">
-      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
-      Discover
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+      <span>Discover</span>
     </a>
     <a href="#/my?tab=plan" data-dock="watchlist">
-      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4.2L5 20V5a1 1 0 0 1 1-1Z"/></svg>
-      Watchlist
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4.2L5 20V5a1 1 0 0 1 1-1Z"/></svg>
+      <span>Watchlist</span>
     </a>
     <a href="#/my" data-dock="my">
-      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 20s-7-4.4-7-9.3A4.2 4.2 0 0 1 12 7a4.2 4.2 0 0 1 7 3.7C19 15.6 12 20 12 20Z"/></svg>
-      My Universe
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-9.3A4.2 4.2 0 0 1 12 7a4.2 4.2 0 0 1 7 3.7C19 15.6 12 20 12 20Z"/></svg>
+      <span>Mine</span>
     </a>
   </nav>
 

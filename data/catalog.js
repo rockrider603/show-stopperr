@@ -135,14 +135,14 @@ window.AFTERGLOW_DATA = {
   ],
 
   moods: [
-    { id: "butterflies", label: "Butterflies", blurb: "Give me romance.", accent: "#C9879C" },
-    { id: "heartbreak", label: "Heartbreak", blurb: "I want to cry.", accent: "#A8B9D0" },
-    { id: "comfort", label: "Comfort", blurb: "Something peaceful.", accent: "#A9B7AD" },
-    { id: "adventure", label: "Adventure", blurb: "Take me somewhere else.", accent: "#E7B9A6" },
-    { id: "chemistry", label: "Intense chemistry", blurb: "A couple I cannot stop thinking about.", accent: "#C9879C" },
-    { id: "addictive", label: "Addictive", blurb: "One more episode. Just one more.", accent: "#B99A60" },
-    { id: "bittersweet", label: "Beautifully bittersweet", blurb: "Something that stays with me.", accent: "#B8A9C9" },
-    { id: "happy-ending", label: "Happy ending", blurb: "I need a little hope.", accent: "#C49A78" }
+    { id: "butterflies", label: "Butterflies", blurb: "Give me romance.", accent: "#F6CED8" },
+    { id: "heartbreak", label: "Heartbreak", blurb: "I want to cry.", accent: "#C6DEEF" },
+    { id: "comfort", label: "Comfort", blurb: "Something peaceful.", accent: "#D3E3BC" },
+    { id: "adventure", label: "Adventure", blurb: "Take me somewhere else.", accent: "#FAEDAA" },
+    { id: "chemistry", label: "Intense chemistry", blurb: "A couple I cannot stop thinking about.", accent: "#F6CED8" },
+    { id: "addictive", label: "Addictive", blurb: "One more episode. Just one more.", accent: "#E3D2B2" },
+    { id: "bittersweet", label: "Beautifully bittersweet", blurb: "Something that stays with me.", accent: "#F6CED8" },
+    { id: "happy-ending", label: "Happy ending", blurb: "I need a little hope.", accent: "#D3E3BC" }
   ],
 
   /* scope: general | kdrama | cdrama | bl */
@@ -155,7 +155,7 @@ window.AFTERGLOW_DATA = {
       scope: "general",
       description: "Stories that keep you watching long after bedtime - and the books that do the same.",
       note: "For the hours when the plot finally clicks and sleep stops being an option.",
-      accent: "#A8B9D0",
+      accent: "#C6DEEF",
       coverId: "squid-game",
       titleIds: ["signal", "kingdom", "the-glory", "squid-game", "alice-in-borderland", "girl-from-nowhere", "omniscient-readers-viewpoint", "solo-leveling"]
     },
@@ -166,7 +166,7 @@ window.AFTERGLOW_DATA = {
       scope: "general",
       description: "Destiny, reincarnation and romance that outlives its era.",
       note: "For when you want the love story to be older than the people living it.",
-      accent: "#B99A60",
+      accent: "#E3D2B2",
       coverId: "goblin",
       titleIds: ["goblin", "hotel-del-luna", "moon-lovers", "heaven-officials-blessing", "grandmaster-of-demonic-cultivation", "eternal-love", "ashes-of-love", "love-between-fairy-and-devil"]
     },
@@ -177,7 +177,7 @@ window.AFTERGLOW_DATA = {
       scope: "general",
       description: "Relationships built on respect, communication and care.",
       note: "Softness is not the absence of stakes - these stories earn their warmth.",
-      accent: "#A9B7AD",
+      accent: "#D3E3BC",
       coverId: "reply-1988",
       titleIds: ["reply-1988", "attorney-woo", "2gether", "hidden-love", "you-are-my-glory"]
     },
@@ -188,7 +188,7 @@ window.AFTERGLOW_DATA = {
       scope: "general",
       description: "Couples whose glances do the talking.",
       note: "A study in eye contact, timing and the spaces between lines.",
-      accent: "#C9879C",
+      accent: "#F6CED8",
       coverId: "bad-buddy",
       titleIds: ["crash-landing-on-you", "queen-of-tears", "lovely-runner", "bad-buddy", "kinnporsche", "2gether", "semantic-error", "cherry-magic", "eternal-love", "the-untamed"]
     },
@@ -199,7 +199,7 @@ window.AFTERGLOW_DATA = {
       scope: "general",
       description: "Emotional stories that stay with you longer than they should.",
       note: "Keep the tissues nearby and the lights low.",
-      accent: "#B8A9C9",
+      accent: "#F6CED8",
       coverId: "goblin",
       titleIds: ["goblin", "my-mister", "the-glory", "moon-lovers", "word-of-honor", "ashes-of-love"]
     },
@@ -209,7 +209,7 @@ window.AFTERGLOW_DATA = {
       eyebrow: "COLLECTION · VOL. 06",
       scope: "general",
       description: "Warm, lighthearted comfort watches for when the world is loud.",
-      accent: "#E7B9A6",
+      accent: "#FAEDAA",
       coverId: "reply-1988",
       titleIds: ["reply-1988", "attorney-woo", "lovely-runner", "2gether", "cherry-magic", "hidden-love", "before-the-coffee-gets-cold"]
     },
@@ -219,7 +219,7 @@ window.AFTERGLOW_DATA = {
       eyebrow: "COLLECTION · VOL. 07",
       scope: "general",
       description: "Stories where every glance matters and patience is rewarded.",
-      accent: "#A8B9D0",
+      accent: "#C6DEEF",
       coverId: "my-mister",
       titleIds: ["my-mister", "twenty-five-twenty-one", "i-told-sunset-about-you", "word-of-honor", "story-of-minglan"]
     },
@@ -229,7 +229,7 @@ window.AFTERGLOW_DATA = {
       eyebrow: "COLLECTION · VOL. 08",
       scope: "bl",
       description: "A reading list for the BL shelf - from danmei epics to quiet contemporary romance.",
-      accent: "#B8A9C9",
+      accent: "#F6CED8",
       coverId: "heaven-officials-blessing",
       titleIds: ["heaven-officials-blessing", "grandmaster-of-demonic-cultivation", "husky-white-cat-shizun", "song-of-achilles", "red-white-royal-blue"]
     },
@@ -239,7 +239,7 @@ window.AFTERGLOW_DATA = {
       eyebrow: "COLLECTION · VOL. 09",
       scope: "general",
       description: "Quiet Japanese stories for grey afternoons.",
-      accent: "#A8B9D0",
+      accent: "#C6DEEF",
       coverId: "first-love",
       titleIds: ["first-love", "midnight-diner", "shoplifters", "kotaro-lives-alone", "convenience-store-woman", "before-the-coffee-gets-cold"]
     },
@@ -249,7 +249,7 @@ window.AFTERGLOW_DATA = {
       eyebrow: "COLLECTION · VOL. 10",
       scope: "general",
       description: "Thai stories with sun, salt and stubborn hearts.",
-      accent: "#E7B9A6",
+      accent: "#FAEDAA",
       coverId: "kinnporsche",
       titleIds: ["bad-buddy", "kinnporsche", "i-told-sunset-about-you", "a-tale-of-thousand-stars", "moonlight-chicken", "2gether", "sotus", "not-me"]
     },
@@ -259,7 +259,7 @@ window.AFTERGLOW_DATA = {
       eyebrow: "K-DRAMA · VOL. 01",
       scope: "kdrama",
       description: "City lights, rain, warm cafés and contemporary Korean romance.",
-      accent: "#C49A78",
+      accent: "#D3E3BC",
       coverId: "crash-landing-on-you",
       titleIds: ["crash-landing-on-you", "my-mister", "itaewon-class", "queen-of-tears", "reply-1988"]
     },
@@ -269,7 +269,7 @@ window.AFTERGLOW_DATA = {
       eyebrow: "K-DRAMA · VOL. 02",
       scope: "kdrama",
       description: "The ones that made ordinary moments feel like the whole world.",
-      accent: "#C9879C",
+      accent: "#F6CED8",
       coverId: "twenty-five-twenty-one",
       titleIds: ["twenty-five-twenty-one", "reply-1988", "lovely-runner", "moon-lovers", "goblin"]
     },
@@ -279,7 +279,7 @@ window.AFTERGLOW_DATA = {
       eyebrow: "K-DRAMA · VOL. 03",
       scope: "kdrama",
       description: "Gentle stories for tired days.",
-      accent: "#A9B7AD",
+      accent: "#D3E3BC",
       coverId: "reply-1988",
       titleIds: ["reply-1988", "attorney-woo", "move-to-heaven", "twenty-five-twenty-one"]
     },
@@ -289,7 +289,7 @@ window.AFTERGLOW_DATA = {
       eyebrow: "K-DRAMA · VOL. 04",
       scope: "kdrama",
       description: "Tight pacing, big hooks and one more episode.",
-      accent: "#A8B9D0",
+      accent: "#C6DEEF",
       coverId: "squid-game",
       titleIds: ["squid-game", "kingdom", "signal", "the-glory"]
     },
@@ -299,7 +299,7 @@ window.AFTERGLOW_DATA = {
       eyebrow: "K-DRAMA · VOL. 05",
       scope: "kdrama",
       description: "Women who carry their own stories - and the screen with them.",
-      accent: "#C49A78",
+      accent: "#D3E3BC",
       coverId: "the-glory",
       titleIds: ["the-glory", "attorney-woo", "queen-of-tears", "hotel-del-luna", "twenty-five-twenty-one"]
     },
@@ -309,7 +309,7 @@ window.AFTERGLOW_DATA = {
       eyebrow: "K-DRAMA · VOL. 06",
       scope: "kdrama",
       description: "The characters who stole the scene, if not the ending.",
-      accent: "#B8A9C9",
+      accent: "#F6CED8",
       coverId: "reply-1988",
       titleIds: ["reply-1988", "moon-lovers", "queen-of-tears", "hotel-del-luna"]
     },
@@ -319,7 +319,7 @@ window.AFTERGLOW_DATA = {
       eyebrow: "K-DRAMA · VOL. 07",
       scope: "kdrama",
       description: "Every glance matters.",
-      accent: "#A8B9D0",
+      accent: "#C6DEEF",
       coverId: "my-mister",
       titleIds: ["my-mister", "reply-1988", "twenty-five-twenty-one", "moon-lovers"]
     },
@@ -329,7 +329,7 @@ window.AFTERGLOW_DATA = {
       eyebrow: "K-DRAMA · VOL. 08",
       scope: "kdrama",
       description: "The dramas people return to again and again.",
-      accent: "#E7B9A6",
+      accent: "#FAEDAA",
       coverId: "goblin",
       titleIds: ["goblin", "reply-1988", "crash-landing-on-you", "attorney-woo", "lovely-runner"]
     },
@@ -339,7 +339,7 @@ window.AFTERGLOW_DATA = {
       eyebrow: "C-DRAMA · VOL. 01",
       scope: "cdrama",
       description: "Immortality, destiny and reincarnation across a thousand lifetimes.",
-      accent: "#B99A60",
+      accent: "#E3D2B2",
       coverId: "eternal-love",
       titleIds: ["eternal-love", "ashes-of-love", "love-between-fairy-and-devil", "the-untamed"]
     },
@@ -349,7 +349,7 @@ window.AFTERGLOW_DATA = {
       eyebrow: "C-DRAMA · VOL. 02",
       scope: "cdrama",
       description: "Historical romance from palace halls to moonlit gardens.",
-      accent: "#D8C7A7",
+      accent: "#FAEDAA",
       coverId: "story-of-yanxi-palace",
       titleIds: ["story-of-yanxi-palace", "story-of-minglan", "ruyi-royal-love", "nirvana-in-fire", "rise-of-phoenixes"]
     },
@@ -359,7 +359,7 @@ window.AFTERGLOW_DATA = {
       eyebrow: "C-DRAMA · VOL. 03",
       scope: "cdrama",
       description: "Martial arts, honour and adventure on the road.",
-      accent: "#526C65",
+      accent: "#A9C49A",
       coverId: "word-of-honor",
       titleIds: ["nirvana-in-fire", "word-of-honor"]
     },
@@ -369,7 +369,7 @@ window.AFTERGLOW_DATA = {
       eyebrow: "C-DRAMA · VOL. 04",
       scope: "cdrama",
       description: "Court politics, complicated families and relationships that survive them.",
-      accent: "#762F39",
+      accent: "#F6CED8",
       coverId: "ruyi-royal-love",
       titleIds: ["story-of-yanxi-palace", "ruyi-royal-love", "rise-of-phoenixes", "story-of-minglan"]
     },
@@ -379,7 +379,7 @@ window.AFTERGLOW_DATA = {
       eyebrow: "C-DRAMA · VOL. 05",
       scope: "cdrama",
       description: "Fantasy worlds, impossible love and the space between gods and people.",
-      accent: "#B99A60",
+      accent: "#E3D2B2",
       coverId: "love-between-fairy-and-devil",
       titleIds: ["eternal-love", "ashes-of-love", "love-between-fairy-and-devil", "guardian"]
     },
@@ -389,7 +389,7 @@ window.AFTERGLOW_DATA = {
       eyebrow: "C-DRAMA · VOL. 06",
       scope: "cdrama",
       description: "Contemporary Chinese romance for the everyday.",
-      accent: "#E7B9A6",
+      accent: "#FAEDAA",
       coverId: "hidden-love",
       titleIds: ["hidden-love", "you-are-my-glory"]
     },
@@ -399,7 +399,7 @@ window.AFTERGLOW_DATA = {
       eyebrow: "BETWEEN THE LINES · 01",
       scope: "bl",
       description: "Lecture halls, shared notes and the slow realisation.",
-      accent: "#C9879C",
+      accent: "#F6CED8",
       coverId: "2gether",
       titleIds: ["2gether", "semantic-error", "kieta-hatsukoi"]
     },
@@ -409,7 +409,7 @@ window.AFTERGLOW_DATA = {
       eyebrow: "BETWEEN THE LINES · 02",
       scope: "bl",
       description: "Desks, deadlines and feelings filed under 'later'.",
-      accent: "#B8A9C9",
+      accent: "#F6CED8",
       coverId: "cherry-magic",
       titleIds: ["cherry-magic", "old-fashion-cupcake"]
     },
@@ -419,7 +419,7 @@ window.AFTERGLOW_DATA = {
       eyebrow: "BETWEEN THE LINES · 03",
       scope: "bl",
       description: "The terrifying, tender moment a friendship changes shape.",
-      accent: "#E7B9A6",
+      accent: "#FAEDAA",
       coverId: "bad-buddy",
       titleIds: ["bad-buddy", "2gether", "i-told-sunset-about-you"]
     },
@@ -429,7 +429,7 @@ window.AFTERGLOW_DATA = {
       eyebrow: "BETWEEN THE LINES · 04",
       scope: "bl",
       description: "Sparks that start as arguments.",
-      accent: "#C9879C",
+      accent: "#F6CED8",
       coverId: "semantic-error",
       titleIds: ["semantic-error", "bad-buddy"]
     },
@@ -439,7 +439,7 @@ window.AFTERGLOW_DATA = {
       eyebrow: "BETWEEN THE LINES · 05",
       scope: "bl",
       description: "Robes, politics and devotion that outlast the era.",
-      accent: "#B99A60",
+      accent: "#E3D2B2",
       coverId: "word-of-honor",
       titleIds: ["word-of-honor", "the-untamed"]
     },
@@ -449,7 +449,7 @@ window.AFTERGLOW_DATA = {
       eyebrow: "BETWEEN THE LINES · 06",
       scope: "bl",
       description: "When the almost is the whole point.",
-      accent: "#A8B9D0",
+      accent: "#C6DEEF",
       coverId: "i-told-sunset-about-you",
       titleIds: ["i-told-sunset-about-you", "my-beautiful-man", "word-of-honor"]
     },
@@ -459,7 +459,7 @@ window.AFTERGLOW_DATA = {
       eyebrow: "BETWEEN THE LINES · 07",
       scope: "bl",
       description: "Meeting again, with more history this time.",
-      accent: "#A9B7AD",
+      accent: "#D3E3BC",
       coverId: "i-told-sunset-about-you",
       titleIds: ["i-told-sunset-about-you", "moonlight-chicken"]
     },
@@ -469,7 +469,7 @@ window.AFTERGLOW_DATA = {
       eyebrow: "BETWEEN THE LINES · 08",
       scope: "bl",
       description: "Learning who you are, and who you want to be beside.",
-      accent: "#B8A9C9",
+      accent: "#F6CED8",
       coverId: "my-beautiful-man",
       titleIds: ["i-told-sunset-about-you", "kieta-hatsukoi", "my-beautiful-man", "bad-buddy"]
     },
@@ -479,7 +479,7 @@ window.AFTERGLOW_DATA = {
       eyebrow: "BETWEEN THE LINES · 09",
       scope: "bl",
       description: "A case to solve and a person to trust.",
-      accent: "#A8B9D0",
+      accent: "#C6DEEF",
       coverId: "kinnporsche",
       titleIds: ["not-me", "kinnporsche", "the-untamed", "word-of-honor"]
     },
@@ -489,7 +489,7 @@ window.AFTERGLOW_DATA = {
       eyebrow: "BETWEEN THE LINES · 10",
       scope: "bl",
       description: "Gentle, warm and safe to come back to.",
-      accent: "#E7B9A6",
+      accent: "#FAEDAA",
       coverId: "cherry-magic",
       titleIds: ["cherry-magic", "old-fashion-cupcake", "to-my-star", "moonlight-chicken"]
     }
@@ -2419,28 +2419,28 @@ window.AFTERGLOW_DATA = {
       id: "immortal-realms-books",
       title: "Palaces, Prophecies & Immortal Realms",
       description: "Historical fantasy, wuxia and xianxia shelves.",
-      accent: "#B99A60",
+      accent: "#E3D2B2",
       titleIds: ["heaven-officials-blessing", "grandmaster-of-demonic-cultivation", "husky-white-cat-shizun", "battle-through-the-heavens", "scum-villains-self-saving-system"]
     },
     {
       id: "romance-books",
       title: "A Little More Romance",
       description: "Romance-first books across regions.",
-      accent: "#E7B9A6",
+      accent: "#FAEDAA",
       titleIds: ["song-of-achilles", "red-white-royal-blue", "2gether-novel", "gap-novel"]
     },
     {
       id: "beyond-romance-books",
       title: "Beyond the Romance",
       description: "Mystery, drama, essays and slice of life.",
-      accent: "#A8B9D0",
+      accent: "#C6DEEF",
       titleIds: ["kim-jiyoung-1982", "almond", "silent-reading", "transnational-korean-television", "trash-of-the-counts-family"]
     },
     {
       id: "behind-the-drama-books",
       title: "Behind the Drama",
       description: "Non-fiction and academic books about the industry.",
-      accent: "#A9B7AD",
+      accent: "#D3E3BC",
       titleIds: ["k-drama-school", "transnational-korean-television", "rise-of-k-dramas"]
     }
   ],

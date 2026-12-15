@@ -12,6 +12,7 @@ import books from "./routes/books.js";
 import mangabaka from "./routes/mangabaka.js";
 import hardcover from "./routes/hardcover.js";
 import malRoutes from "./routes/mal.js";
+import bookSearch from "./routes/book-search.js";
 import auth from "./routes/auth.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -26,6 +27,7 @@ app.use("/api/auth", auth);
 app.use("/api/saved", saved);
 app.use("/api/mangabaka", mangabaka);
 app.use("/api/hardcover", hardcover);
+app.use("/api/book-search", bookSearch);
 app.use("/api", malRoutes);
 app.use("/api/books", books);
 app.use("/api", library);

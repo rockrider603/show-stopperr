@@ -52,8 +52,26 @@ const userSchema = new Schema({
   username: { type: String, unique: true, sparse: true, lowercase: true, trim: true },
   name: String, // kept for accounts created before usernames existed
   email: { type: String, required: true, unique: true, lowercase: true },
-  passwordHash: { type: String, required: true }
+  passwordHash: { type: String, required: true },
+  // Bumped when the password is reset, so older JWTs stop working.
+  tokenVersion: { type: Number, default: 0 }
 }, { timestamps: true });
+
+// One-time password recovery for a single account. Only hashes are stored:
+// the raw OTP and the raw reset token never touch the database.
+const passwordResetSchema = new Schema({
+  userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+  otpHash: String,
+  otpExpiresAt: Date,
+  otpAttempts: { type: Number, default: 0 },
+  otpSentAt: Date,
+  resendCount: { type: Number, default: 0 },
+  resetTokenHash: { type: String, index: true },
+  resetTokenExpiresAt: Date,
+  verifiedAt: Date,
+  usedAt: Date
+}, { timestamps: true });
+passwordResetSchema.index({ userId: 1 });
 
 // Compact MangaBaka catalogue imported from the official dump. The list
 // fields are enough for the year-sorted pages; details come from the API.
@@ -74,4 +92,5 @@ export const Title = model("Title", titleSchema);
 export const Cache = model("Cache", cacheSchema);
 export const Saved = model("Saved", savedSchema);
 export const User = model("User", userSchema);
+export const PasswordReset = model("PasswordReset", passwordResetSchema);
 export const MangaBaka = model("MangaBaka", mangaBakaSchema);

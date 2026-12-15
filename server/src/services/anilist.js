@@ -87,7 +87,7 @@ const BROWSE_QUERY = `query ($page: Int, $perPage: Int, $before: FuzzyDateInt, $
   }
 }`;
 
-function toItem(media) {
+export function toItem(media) {
   const overview = plainText(media.description);
   return {
     key: `anilist:${media.id}`,

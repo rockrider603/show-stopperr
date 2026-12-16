@@ -88,9 +88,30 @@ const mangaBakaSchema = new Schema({
 });
 mangaBakaSchema.index({ type: 1, year: -1, startDate: -1 });
 
+// Cross-device sync: an append-only log of shelf, memory and settings
+// changes per account. Each device keeps a cursor and replays what is new.
+const syncChangeSchema = new Schema({
+  userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+  rev: { type: Number, required: true },
+  section: { type: String, required: true }, // library | memories | prefs
+  itemId: { type: String, required: true },
+  op: { type: String, required: true },      // set | del | replace
+  value: Schema.Types.Mixed,
+  at: Number                                // client timestamp, informational
+}, { timestamps: true });
+syncChangeSchema.index({ userId: 1, rev: 1 }, { unique: true });
+
+// One revision counter per account so changes get a stable order.
+const syncCounterSchema = new Schema({
+  userId: { type: Schema.Types.ObjectId, ref: "User", required: true, unique: true },
+  rev: { type: Number, default: 0 }
+});
+
 export const Title = model("Title", titleSchema);
 export const Cache = model("Cache", cacheSchema);
 export const Saved = model("Saved", savedSchema);
 export const User = model("User", userSchema);
 export const PasswordReset = model("PasswordReset", passwordResetSchema);
 export const MangaBaka = model("MangaBaka", mangaBakaSchema);
+export const SyncChange = model("SyncChange", syncChangeSchema);
+export const SyncCounter = model("SyncCounter", syncCounterSchema);

@@ -80,8 +80,23 @@
       return fallback;
     }
   }
-  function save(key, value) {
+  function saveRaw(key, value) {
     try { localStorage.setItem(key, JSON.stringify(value)); } catch (err) { /* storage may be blocked */ }
+  }
+  function save(key, value) {
+    saveRaw(key, value);
+    // Shelf, memories and settings also go to the account (see Cloud sync below).
+    if (key === LS.library || key === LS.memories || key === LS.prefs) scheduleSync();
+  }
+
+  function normalisePrefs(value) {
+    const next = value && typeof value === "object" ? value : { savedCollections: [] };
+    if (!Array.isArray(next.savedCollections)) next.savedCollections = [];
+    if (!Array.isArray(next.customCollections)) next.customCollections = [];
+    if (!next.profile || typeof next.profile !== "object") {
+      next.profile = { name: "", favouriteUniverses: [], watchlistPrivacy: "private", notesPrivacy: "private" };
+    }
+    return next;
   }
 
   // First sign-in on this browser inherits the guest shelf.
@@ -101,11 +116,234 @@
 
   let library = load(LS.library, {});
   let memories = load(LS.memories, []);
-  let prefs = load(LS.prefs, { savedCollections: [] });
-  if (!Array.isArray(prefs.savedCollections)) prefs.savedCollections = [];
-  if (!Array.isArray(prefs.customCollections)) prefs.customCollections = [];
-  if (!prefs.profile || typeof prefs.profile !== "object") {
-    prefs.profile = { name: "", favouriteUniverses: [], watchlistPrivacy: "private", notesPrivacy: "private" };
+  let prefs = normalisePrefs(load(LS.prefs, { savedCollections: [] }));
+
+  /* -------------------------------------------------------
+     Cloud sync - one account, many devices.
+     Changes go through the API to MongoDB; each device keeps
+     a cursor and replays the changes it has not seen yet.
+     ------------------------------------------------------- */
+  const SYNC_KEY = `afterglow.sync.v1${accountSuffix}`;
+  const SYNC_POLL_MS = 30000;
+  const cloneJSON = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
+  const storedSync = load(SYNC_KEY, null);
+  const sync = {
+    cursor: (storedSync && Number(storedSync.cursor)) || 0,
+    lastSynced: storedSync && storedSync.lastSynced && typeof storedSync.lastSynced === "object"
+      ? storedSync.lastSynced
+      : { library: {}, memories: [], prefs: null },
+    inFlight: false,
+    again: false,
+    timer: null,
+    version: 0,
+    status: "ready"
+  };
+
+  function persistSyncState() {
+    saveRaw(SYNC_KEY, { cursor: sync.cursor, lastSynced: sync.lastSynced });
+  }
+
+  function setSyncStatus(status) {
+    sync.status = status;
+    const label = {
+      ready: "Ready",
+      syncing: "Syncing…",
+      saved: "All changes synced",
+      offline: "Offline - will retry",
+      error: "Sync unavailable"
+    }[status] || "Ready";
+    document.querySelectorAll("[data-sync-status]").forEach((el) => {
+      el.textContent = label;
+      el.dataset.state = status;
+    });
+  }
+
+  // Any activity on the shelf, memories or settings schedules a push.
+  function scheduleSync(delay = 800) {
+    if (!authToken || !currentUser) return;
+    sync.version += 1;
+    clearTimeout(sync.timer);
+    sync.timer = setTimeout(() => { runSync(); }, delay);
+  }
+
+  // What changed locally since the last synced snapshot.
+  function syncOps() {
+    const ops = [];
+    const at = Date.now();
+    const beforeLibrary = sync.lastSynced.library || {};
+    for (const [id, value] of Object.entries(library)) {
+      if (JSON.stringify(value) !== JSON.stringify(beforeLibrary[id])) {
+        ops.push({ section: "library", op: "set", itemId: id, value, at });
+      }
+    }
+    for (const id of Object.keys(beforeLibrary)) {
+      if (!(id in library)) ops.push({ section: "library", op: "del", itemId: id, at });
+    }
+    const beforeMemories = new Map((sync.lastSynced.memories || []).filter((m) => m && m.id).map((m) => [m.id, m]));
+    const nowMemories = new Map(memories.filter((m) => m && m.id).map((m) => [m.id, m]));
+    for (const [id, value] of nowMemories) {
+      if (JSON.stringify(value) !== JSON.stringify(beforeMemories.get(id))) {
+        ops.push({ section: "memories", op: "set", itemId: id, value, at });
+      }
+    }
+    for (const id of beforeMemories.keys()) {
+      if (!nowMemories.has(id)) ops.push({ section: "memories", op: "del", itemId: id, at });
+    }
+    const prefsChanged = JSON.stringify(sync.lastSynced.prefs) !== JSON.stringify(prefs);
+    // The first sync on a device should not push empty defaults over real settings
+    // from another device; only push settings that actually hold something.
+    const firstPrefsSync = sync.lastSynced.prefs === null;
+    const prefsHasContent = prefs.savedCollections.length > 0
+      || prefs.customCollections.length > 0
+      || Object.keys(prefs.liveSaved || {}).length > 0
+      || !!prefs.profile?.name
+      || (prefs.profile?.favouriteUniverses || []).length > 0;
+    if (prefsChanged && (!firstPrefsSync || prefsHasContent)) {
+      ops.push({ section: "prefs", op: "replace", itemId: "prefs", value: prefs, at });
+    }
+    return ops;
+  }
+
+  function applySyncChanges(state, changes) {
+    let changed = false;
+    for (const change of changes || []) {
+      if (!change || !change.section) continue;
+      if (change.section === "library") {
+        if (change.op === "del") {
+          if (state.library[change.itemId] !== undefined) { delete state.library[change.itemId]; changed = true; }
+        } else if (change.op === "set" && change.value && typeof change.value === "object") {
+          if (JSON.stringify(state.library[change.itemId]) !== JSON.stringify(change.value)) {
+            state.library[change.itemId] = change.value;
+            changed = true;
+          }
+        }
+      } else if (change.section === "memories") {
+        const index = state.memories.findIndex((m) => m && m.id === change.itemId);
+        if (change.op === "del") {
+          if (index >= 0) { state.memories.splice(index, 1); changed = true; }
+        } else if (change.op === "set" && change.value && typeof change.value === "object") {
+          if (index >= 0) {
+            if (JSON.stringify(state.memories[index]) !== JSON.stringify(change.value)) {
+              state.memories[index] = change.value;
+              changed = true;
+            }
+          } else {
+            state.memories.unshift(change.value);
+            changed = true;
+          }
+        }
+      } else if (change.section === "prefs" && change.op === "replace" && change.value && typeof change.value === "object") {
+        if (JSON.stringify(state.prefs) !== JSON.stringify(change.value)) { state.prefs = change.value; changed = true; }
+      }
+    }
+    return changed;
+  }
+
+  // Merge remote changes without overwriting edits made while the request ran.
+  function mergeSyncChanges(changes, sent) {
+    let changed = false;
+    for (const change of changes || []) {
+      if (!change || !change.section) continue;
+      if (change.section === "library") {
+        if (JSON.stringify(library[change.itemId]) !== JSON.stringify(sent.library[change.itemId])) continue;
+        if (change.op === "del") {
+          if (change.itemId in library) { delete library[change.itemId]; changed = true; }
+        } else if (change.op === "set" && change.value && typeof change.value === "object") {
+          library[change.itemId] = change.value;
+          changed = true;
+        }
+      } else if (change.section === "memories") {
+        const index = memories.findIndex((m) => m && m.id === change.itemId);
+        const was = (sent.memories || []).find((m) => m && m.id === change.itemId);
+        if (JSON.stringify(index >= 0 ? memories[index] : undefined) !== JSON.stringify(was)) continue;
+        if (change.op === "del") {
+          if (index >= 0) { memories.splice(index, 1); changed = true; }
+        } else if (change.op === "set" && change.value && typeof change.value === "object") {
+          if (index >= 0) memories[index] = change.value;
+          else memories.unshift(change.value);
+          changed = true;
+        }
+      } else if (change.section === "prefs" && change.op === "replace" && change.value && typeof change.value === "object") {
+        if (JSON.stringify(prefs) !== JSON.stringify(sent.prefs)) continue;
+        prefs = normalisePrefs(change.value);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  // Re-render only pages that show account data, and never while typing.
+  function canRepaintAfterSync() {
+    const first = location.hash.replace(/^#\/?/, "").split("?")[0].split("/")[0] || "";
+    if (!["", "my", "shelf", "memory", "profile", "collections", "collection"].includes(first)) return false;
+    return !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "");
+  }
+
+  async function runSync() {
+    if (!authToken || !currentUser) return;
+    if (sync.inFlight) { sync.again = true; return; }
+    sync.inFlight = true;
+    const versionAtStart = sync.version;
+    const sent = { library: cloneJSON(library), memories: cloneJSON(memories), prefs: cloneJSON(prefs) };
+    const ops = syncOps();
+    setSyncStatus("syncing");
+    let more = false;
+    try {
+      const res = await fetch(`${LIVE_API}/api/sync`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${authToken}` },
+        body: JSON.stringify({ since: sync.cursor, ops })
+      });
+      if (res.status === 401) { setSyncStatus("offline"); return; }
+      if (!res.ok) throw new Error(`Sync failed (${res.status})`);
+      const data = await res.json();
+      more = !!data.more;
+      // What the server holds now: what we sent, plus every change it returned.
+      const base = { library: cloneJSON(sent.library), memories: cloneJSON(sent.memories), prefs: cloneJSON(sent.prefs) };
+      const arrived = applySyncChanges(base, data.changes);
+      sync.cursor = Number(data.rev) || sync.cursor;
+      let changed = false;
+      if (sync.version === versionAtStart) {
+        // Nothing was edited here while the request ran: adopt the server state.
+        // Clone it so later edits never mutate the synced snapshot.
+        changed = arrived;
+        library = cloneJSON(base.library);
+        memories = cloneJSON(base.memories);
+        prefs = normalisePrefs(cloneJSON(base.prefs));
+        saveRaw(LS.library, library);
+        saveRaw(LS.memories, memories);
+        saveRaw(LS.prefs, prefs);
+      } else {
+        // A local edit landed mid-sync: merge only what it did not touch.
+        changed = mergeSyncChanges(data.changes, sent);
+        if (changed) {
+          saveRaw(LS.library, library);
+          saveRaw(LS.memories, memories);
+          saveRaw(LS.prefs, prefs);
+        }
+      }
+      sync.lastSynced = base;
+      persistSyncState();
+      setSyncStatus("saved");
+      if (changed && canRepaintAfterSync()) rerenderKeepScroll();
+    } catch (err) {
+      setSyncStatus(navigator.onLine ? "error" : "offline");
+    } finally {
+      sync.inFlight = false;
+      if (more) runSync();
+      else if (sync.again) { sync.again = false; scheduleSync(50); }
+    }
+  }
+
+  function initSync() {
+    if (!currentUser || !authToken) return;
+    setSyncStatus("ready");
+    runSync();
+    // Other devices' activity: check again periodically and when the page returns.
+    setInterval(() => { if (document.visibilityState === "visible") runSync(); }, SYNC_POLL_MS);
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") runSync(); });
+    window.addEventListener("focus", () => runSync());
+    window.addEventListener("online", () => runSync());
   }
 
   /* -------------------------------------------------------
@@ -2008,7 +2246,7 @@
   /* -------------------------------------------------------
      Live catalogue search (local Express API from guide.md)
      ------------------------------------------------------- */
-  const LIVE_SECTIONS = [["thai", "Thai"], ["chinese", "Chinese"], ["kdrama", "K-Drama"], ["japanese", "Japanese"], ["bl", "BL"], ["books", "Graphic Novels"], ["fiction", "Books"]];
+  const LIVE_SECTIONS = [["thai", "Thai"], ["chinese", "Chinese"], ["kdrama", "K-Drama"], ["japanese", "Japanese"], ["bl", "BL"], ["books", "Books"], ["fiction", "Fiction"]];
   // books.md: MAL handles the categories it supports; the rest stay on AniList or Open Library.
   const BOOK_CATEGORY_OPTIONS = [
     ["", "All books"], ["MANGA", "Manga"], ["MANHWA", "Manhwa"], ["MANHUA", "Manhua"],
@@ -2374,9 +2612,12 @@
 
     function cardHTML(item, i) {
       const poster = `<img src="${item.image ? esc(item.image) : DEFAULT_IMAGE}" alt="" loading="lazy" onerror="this.onerror=null;this.src='${DEFAULT_IMAGE}'">`;
+      const isBook = item.mediaType === "book";
+      const onShelf = isBook ? (!!library[item.key] || state.saved.has(item.key) || !!prefs.liveSaved?.[item.key]) : state.saved.has(item.key);
+      const plus = `<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`;
       return `<article class="live-card" data-key="${esc(item.key)}">
         <div class="live-poster-wrap">
-          ${item.mediaType === "book"
+          ${isBook
             ? `<a class="live-poster" href="#/book/${esc(item.key)}" aria-label="Open ${esc(item.title)}">${poster}</a>`
             : `<button class="live-poster" type="button" data-live-open="${i}" aria-label="Open ${esc(item.title)}">${poster}</button>`}
           ${state.addTo ? `<button class="live-add${state.added.has(item.key) ? " is-added" : ""}" type="button" data-live-add="${i}" aria-pressed="${state.added.has(item.key)}" aria-label="${state.added.has(item.key) ? "Added to collection" : "Add to collection"}">${state.added.has(item.key) ? tick(14) : `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`}</button>` : ""}
@@ -2384,7 +2625,9 @@
         <div class="live-card-body">
           <h3 class="live-card-title">${esc(item.title)}</h3>
           <p class="live-card-meta">${esc(item.year || "")}${item.mediaType ? ` · ${esc(item.mediaType === "book" ? "Book" : item.mediaType === "tv" ? "Series" : "Film")}` : ""}</p>
-          <button class="book-save${state.saved.has(item.key) ? " is-saved" : ""}" type="button" data-live-save="${i}" aria-pressed="${state.saved.has(item.key)}">${state.saved.has(item.key) ? `${tick(12)}On your list` : "Save"}</button>
+          ${isBook
+            ? `<button class="book-save book-save--add${onShelf ? " is-saved" : ""}" type="button" data-live-shelf="${i}" aria-pressed="${onShelf}" aria-label="${onShelf ? `${esc(item.title)} is on your shelf` : `Add ${esc(item.title)} to your shelf`}">${onShelf ? tick(12) : plus}<span>${onShelf ? "On your shelf" : "Add to shelf"}</span></button>`
+            : `<button class="book-save${onShelf ? " is-saved" : ""}" type="button" data-live-save="${i}" aria-pressed="${onShelf}">${onShelf ? `${tick(12)}On your list` : "Save"}</button>`}
         </div>
       </article>`;
     }
@@ -2480,6 +2723,32 @@
     async function openDetails(index) {
       const item = state.results[index];
       if (item) openDetailsModal(item);
+    }
+
+    // The + below a book keeps it on My shelf, on every device.
+    async function toggleLiveShelfBook(item) {
+      const onShelf = !!library[item.key] || state.saved.has(item.key) || !!prefs.liveSaved?.[item.key];
+      if (onShelf) {
+        if (library[item.key]) removeLibraryEntry(item.key);
+        if (state.saved.has(item.key)) {
+          try { await api(`/api/saved/${encodeURIComponent(item.key)}`, { method: "DELETE" }); } catch (err) { /* offline: remove locally anyway */ }
+          state.saved.delete(item.key);
+        }
+        if (prefs.liveSaved && prefs.liveSaved[item.key]) {
+          delete prefs.liveSaved[item.key];
+          save(LS.prefs, prefs);
+        }
+        toast("Removed from your shelf");
+        return;
+      }
+      try {
+        await api("/api/saved", { method: "POST", body: JSON.stringify({ itemKey: item.key, title: item.title, image: item.image, section: "books" }) });
+        state.saved.add(item.key);
+      } catch (err) { /* offline: keep it on this device */ }
+      prefs.liveSaved = prefs.liveSaved || {};
+      prefs.liveSaved[item.key] = { key: item.key, title: item.title, image: item.image || "", year: item.year || null, mediaType: "book" };
+      save(LS.prefs, prefs);
+      toast("Added to your shelf");
     }
 
     let debounceTimer = null;
@@ -2582,6 +2851,15 @@
         const item = state.results[Number(addBtn.dataset.liveAdd)];
         if (item && addItemToCollection(state.addTo, item)) {
           state.added.add(item.key);
+          renderResults();
+        }
+        return;
+      }
+      const shelfBtn = e.target.closest("[data-live-shelf]");
+      if (shelfBtn) {
+        const item = state.results[Number(shelfBtn.dataset.liveShelf)];
+        if (item) {
+          await toggleLiveShelfBook(item);
           renderResults();
         }
         return;
@@ -4117,18 +4395,10 @@
       <div class="container" data-shelf-app>
         <div class="shelf-head">
           <h2 class="section-title">Books you keep</h2>
-          <button class="btn btn-ghost btn-sm" type="button" data-action="toggle-add-book">
+          <a class="btn btn-ghost btn-sm" href="#/discover?section=books">
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
             Add book
-          </button>
-        </div>
-        <div class="shelf-add" data-shelf-add hidden>
-          <h2 class="shelf-add-title">Add a book</h2>
-          <div class="search-pill shelf-search" role="search">
-            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
-            <input id="shelf-book-search" type="search" placeholder="Search every book in the library…" autocomplete="off" aria-label="Search books">
-          </div>
-          <div class="shelf-add-results" data-shelf-add-results></div>
+          </a>
         </div>
         <div class="shelf-list" data-shelf-grid>
           ${localBooks.map(({ id, entry, item }) => localShelfBookCard(id, entry, item)).join("")}
@@ -4137,24 +4407,6 @@
         <p class="shelf-empty" data-shelf-empty ${total ? "hidden" : ""}>No books on your shelf yet. Save a book from Books or Discover and it will live here.</p>
       </div>
     </section>`;
-  }
-
-  // Search the whole local book catalogue from the Add book panel.
-  function paintShelfBookSearch(query = "") {
-    const box = document.querySelector("[data-shelf-add-results]");
-    if (!box) return;
-    const term = String(query || "").trim();
-    const books = TITLES.filter((t) => t.type === "book" && (!term || matchesQuery(t, term))).slice(0, 24);
-    box.innerHTML = books.length
-      ? books.map((t) => {
-        const on = !!library[t.id];
-        return `<div class="shelf-add-row">
-          <span class="shelf-add-art">${miniArt(t)}</span>
-          <span class="shelf-add-info"><strong>${esc(t.title)}</strong><small>${esc([t.author, t.year].filter(Boolean).join(" · ") || "Book")}</small></span>
-          <button class="shelf-add-plus ${on ? "is-on" : ""}" type="button" data-action="add-shelf-book" data-id="${esc(t.id)}" aria-label="${on ? "Already on your shelf" : `Add ${esc(t.title)}`}" ${on ? "disabled" : ""}>${on ? tick(14) : `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`}</button>
-        </div>`;
-      }).join("")
-      : `<p class="fine">No books match “${esc(term)}”.</p>`;
   }
 
   // The saved API is the source of truth for live books, so merge it in.
@@ -4809,6 +5061,12 @@
   function pageProfile() {
     const user = currentUser || { username: "Guest", email: "" };
     const name = user.username || "Guest";
+    const syncLabel = {
+      syncing: "Syncing…",
+      saved: "All changes synced",
+      offline: "Offline - will retry",
+      error: "Sync unavailable"
+    }[sync.status] || "Ready";
     return `<header class="page-head">
       <div class="container">
         <div class="profile-identity">
@@ -4827,6 +5085,10 @@
           <a class="profile-row" href="#/my">My Universe${chevron(18)}</a>
           <a class="profile-row" href="#/memory">Memory Wall${chevron(18)}</a>
           <a class="profile-row" href="#/collections">Collections${chevron(18)}</a>
+          <div class="profile-row">
+            <span>Cloud sync <span class="fine" data-sync-status data-state="${esc(sync.status)}">${esc(syncLabel)}</span></span>
+            <button class="text-btn" type="button" data-action="sync-now">Sync now</button>
+          </div>
         </div>
         <button class="btn btn-ghost" type="button" data-action="logout" style="margin-top:24px">Sign out</button>
       </div>
@@ -4854,8 +5116,8 @@
       </div>
     </header>
     <div class="container notice-page">
-      <p class="body-text">Show Stopper keeps your watchlist, progress, ratings, notes, memories and saved collections on this device. There is no analytics or third-party tracking.</p>
-      <p class="body-text">Clearing your browser data, using a private window, or pressing <strong>Reset local data</strong> on the profile page removes what you have saved. Nothing can be recovered from us because we never receive it.</p>
+      <p class="body-text">Show Stopper keeps your watchlist, progress, ratings, notes, memories and saved collections in your account, so they follow you to every device you sign in on. This browser also keeps a copy so the app works offline. There is no analytics or third-party tracking.</p>
+      <p class="body-text">Clearing your browser data or using a private window removes the copy on this device; signing in again brings it back from your account. Pressing <strong>Reset</strong> on the profile page deletes it from your account too.</p>
       <p class="body-text muted">External links - such as streaming-platform searches - are governed by those sites' own privacy policies once you follow them.</p>
       <a class="btn btn-ghost" href="#/profile">Open profile settings</a>
     </div>`;
@@ -5382,35 +5644,6 @@
         toast("Removed from your shelf");
         rerenderKeepScroll();
         break;
-      case "toggle-add-book": {
-        const panel = document.querySelector("[data-shelf-add]");
-        if (!panel) break;
-        panel.hidden = !panel.hidden;
-        if (!panel.hidden) {
-          paintShelfBookSearch("");
-          document.getElementById("shelf-book-search")?.focus();
-          dropTo(panel);
-        }
-        break;
-      }
-      case "add-shelf-book": {
-        const id = trigger.dataset.id;
-        const item = byId.get(id);
-        if (!item) break;
-        if (!library[id]) setLibraryEntry(id, { status: "plan" });
-        const grid = document.querySelector("[data-shelf-grid]");
-        if (grid && !grid.querySelector(`[data-shelf-book][data-key="${id}"]`)) {
-          grid.insertAdjacentHTML("beforeend", localShelfBookCard(id, library[id], item));
-        }
-        const empty = document.querySelector("[data-shelf-empty]");
-        if (empty) empty.hidden = true;
-        trigger.classList.add("is-on");
-        trigger.disabled = true;
-        trigger.innerHTML = tick(14);
-        trigger.setAttribute("aria-label", "Already on your shelf");
-        toast("Added to your shelf");
-        break;
-      }
       case "save-shelf-note": {        const card = trigger.closest("[data-shelf-book]");
         if (!card) break;
         const note = (card.querySelector("[data-shelf-note]")?.value || "").trim().slice(0, 500);
@@ -5683,6 +5916,10 @@
         location.reload();
         break;
       }
+      case "sync-now":
+        setSyncStatus("syncing");
+        runSync();
+        break;
       case "export-data": {
         const payload = { exportedAt: new Date().toISOString(), library, memories, prefs };
         const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
@@ -5698,12 +5935,13 @@
         break;
       }
       case "reset-data": {
-        if (!(await askConfirm({ title: "Reset your data?", message: "Your shelf, notes, memories and saved collections will be deleted from this browser.", confirmLabel: "Reset" }))) break;
+        if (!(await askConfirm({ title: "Reset your data?", message: "Your shelf, notes, memories and saved collections will be deleted from this browser and your synced account.", confirmLabel: "Reset" }))) break;
         library = {};
         memories = [];
-        prefs = { savedCollections: [], customCollections: [], profile: { name: "", favouriteUniverses: [], watchlistPrivacy: "private", notesPrivacy: "private" } };
+        prefs = normalisePrefs({});
         Object.values(LS).forEach((key) => { try { localStorage.removeItem(key); } catch (err) { /* ignore */ } });
-        toast("Local data reset");
+        scheduleSync(100);
+        toast("Your data was reset");
         rerenderKeepScroll();
         break;
       }
@@ -5783,8 +6021,6 @@
       renderScanSearch(t.value);
     } else if (t.id === "mem-story-search") {
       renderMemoryStoryList(t.value);
-    } else if (t.id === "shelf-book-search") {
-      paintShelfBookSearch(t.value);
     } else if (t.id === "mem-note") {
       const counter = document.querySelector("[data-mem-counter]");
       if (counter) counter.textContent = `${t.value.length} / 220`;
@@ -6247,6 +6483,7 @@
   if (currentUser) {
     loadStoredLive();
     render();
+    initSync();
     setTimeout(() => syncTmdbCatalogue(false), 400);
     // Keep the home page current: re-sync and re-render as time passes.
     setInterval(() => {

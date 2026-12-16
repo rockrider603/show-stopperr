@@ -14,6 +14,7 @@ import hardcover from "./routes/hardcover.js";
 import malRoutes from "./routes/mal.js";
 import bookSearch from "./routes/book-search.js";
 import auth from "./routes/auth.js";
+import sync from "./routes/sync.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "../..");
@@ -21,9 +22,10 @@ dotenv.config({ path: path.join(ROOT, ".env") });
 
 const app = express();
 app.use(cors({ origin: process.env.CLIENT_ORIGIN || "*" }));
-app.use(express.json());
+app.use(express.json({ limit: "2mb" }));
 app.use("/api", rateLimit({ windowMs: 60_000, limit: 300 }));
 app.use("/api/auth", auth);
+app.use("/api/sync", sync);
 app.use("/api/saved", saved);
 app.use("/api/mangabaka", mangabaka);
 app.use("/api/hardcover", hardcover);

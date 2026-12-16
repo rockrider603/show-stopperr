@@ -69,7 +69,7 @@ The catalogue, Reading Room, filters, shelf and Memory Wall work offline. Google
 - **My Universe** - real local stats, watchlist tabs (including on hold), status changes, progress, ratings, notes, saved and personal collections, memory preview.
 - **Memory Wall** - pin, edit and delete a memory (story + note + tag + date) as a polaroid scrapbook.
 - **Profile & settings** - local display name, favourite universes, privacy preferences, JSON export and a full local-data reset.
-- **Private by default** - shelf, notes and memories are stored only in `localStorage` in your browser.
+- **Synced to your account** - shelf, notes, memories and settings follow you to every device you sign in on (through the local API), with a copy in `localStorage` so the app keeps working offline.
 
 Everything is keyboard-accessible: `Ctrl/Cmd + K` or `/` opens search, `Esc` closes overlays, visible focus rings throughout.
 
@@ -197,7 +197,7 @@ The primary universes are **K-dramas, C-dramas, Thai dramas and BL**, with books
 - **Availability is not real-time.** Platform notes are community-compiled and vary by region; the app always offers a live JustWatch check. This is a demo, not licensed availability data.
 - **Book completion is a snapshot.** Serialized works can change; the UI says so and links to sources.
 - **Camera scanning depends on the browser.** `BarcodeDetector` is not supported everywhere; manual ISBN entry and title search always work.
-- **No account or cloud sync.** Shelf, notes and memories live in `localStorage` - clearing site data erases them.
+- **Account sync depends on the API.** Shelf, notes and memories are stored per account in MongoDB and mirrored in `localStorage`; without the server (or after clearing site data) only the local copy is available.
 - **The backend is local.** The Express server in `server/` powers the stored library, live TMDB/Open Library search and the saved list. MongoDB holds the synced library; it is not a hosted service. ISBN lookup and Google Fonts also need internet.
 - **Imagery is third-party.** Posters and backdrops come from TMDB, book covers from Open Library, with procedural illustrations as fallbacks. Show Stopper does not claim official artwork.
 
